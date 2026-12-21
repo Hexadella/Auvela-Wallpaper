@@ -1,0 +1,2021 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rust-WPP, Galeri Wallpaper Hidup</title>
+  <style>
+    :root {
+      --bg-canvas: #0E0F12;
+      --bg-surface: #16181D;
+      --bg-elevated: #1F2229;
+      --bg-nav: rgba(14, 15, 18, 0.72);
+      --bg-sheet: rgba(20, 22, 27, 0.88);
+      --border-hairline: rgba(244, 242, 238, 0.09);
+      --border-control: #6E7380;
+      --text-primary: #F4F2EE;
+      --text-secondary: #B0B2BA;
+      --accent: #E06D3E;
+      --accent-hover: #EA8458;
+      --accent-text: #EC8A5E;
+      --accent-on: #111214;
+      --accent-subtle: rgba(224, 109, 62, 0.16);
+      --success-text: #67C28D;
+      --danger-text: #F27979;
+      --danger-subtle: rgba(242, 121, 121, 0.12);
+      --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.38);
+      --shadow-float: 0 24px 64px rgba(0, 0, 0, 0.58);
+      --ambient-a: rgba(204, 106, 52, 0.22);
+      --ambient-b: rgba(42, 58, 84, 0.20);
+
+      --font-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+      --font-ui: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+
+      --radius-hero: 20px;
+      --radius-card: 14px;
+      --radius-sheet: 16px;
+      --radius-control: 8px;
+      --radius-tag: 5px;
+      --t-fast: 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      --t-smooth: 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html[data-theme="light"] {
+      --bg-canvas: #F5F3EF;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #EBE7E0;
+      --bg-nav: rgba(245, 243, 239, 0.80);
+      --bg-sheet: rgba(255, 255, 255, 0.92);
+      --border-hairline: rgba(24, 25, 28, 0.10);
+      --border-control: #7A766E;
+      --text-primary: #18191C;
+      --text-secondary: #52545B;
+      --accent: #B3461C;
+      --accent-hover: #963814;
+      --accent-text: #A84118;
+      --accent-on: #FFFFFF;
+      --accent-subtle: rgba(179, 70, 28, 0.10);
+      --success-text: #1E6E43;
+      --danger-text: #B42323;
+      --danger-subtle: rgba(180, 35, 35, 0.08);
+      --shadow-card: 0 10px 28px rgba(24, 25, 28, 0.10);
+      --shadow-float: 0 22px 54px rgba(24, 25, 28, 0.18);
+      --ambient-a: rgba(204, 106, 52, 0.10);
+      --ambient-b: rgba(70, 96, 130, 0.08);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Single adaptive ambient wash tied to the selected wallpaper palette. */
+    .ambient-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 75% 55% at 22% 8%, var(--ambient-a), transparent 65%),
+        radial-gradient(ellipse 65% 50% at 84% 18%, var(--ambient-b), transparent 68%);
+      transition: background 900ms ease;
+    }
+
+    /* Base pointer affordance for all enabled interactive controls. */
+    a[href],
+    button:not(:disabled),
+    select:not(:disabled),
+    summary,
+    label[for],
+    input[type="range"]:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    [role="tab"]:not([aria-disabled="true"]) {
+      cursor: pointer;
+    }
+
+    button:disabled,
+    select:disabled,
+    input:disabled {
+      cursor: not-allowed;
+      opacity: 0.52;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-text);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Top floating frosted navigation (glass element 1 of 2 max). */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 66px;
+      padding: 0 clamp(16px, 3vw, 40px);
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      background-color: var(--bg-nav);
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: transparent;
+      border: 0;
+      padding: 4px 0;
+      color: var(--text-primary);
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 680;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1.8px solid var(--accent-text);
+      color: var(--accent-text);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-tab {
+      position: relative;
+      height: 36px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 550;
+      transition: color var(--t-fast), background-color var(--t-fast);
+      white-space: nowrap;
+    }
+
+    .nav-tab:hover {
+      color: var(--text-primary);
+      background-color: var(--bg-elevated);
+    }
+
+    .nav-tab[aria-current="page"] {
+      color: var(--text-primary);
+      font-weight: 650;
+    }
+
+    .nav-tab[aria-current="page"]::after {
+      content: "";
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: -15px;
+      height: 2px;
+      background-color: var(--accent-text);
+    }
+
+    .topbar-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: clamp(160px, 20vw, 250px);
+    }
+
+    .field-input,
+    .field-select {
+      height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-control);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      transition: border-color var(--t-fast), background-color var(--t-fast);
+    }
+
+    .field-input {
+      width: 100%;
+    }
+
+    .field-input::placeholder {
+      color: var(--text-secondary);
+    }
+
+    .field-input:focus,
+    .field-select:focus {
+      border-color: var(--accent-text);
+    }
+
+    .btn {
+      min-height: 36px;
+      padding: 0 15px;
+      border-radius: var(--radius-control);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: background-color var(--t-fast), border-color var(--t-fast), transform var(--t-fast);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: var(--accent-on);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border-color: var(--border-control);
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--bg-elevated);
+    }
+
+    .btn-hero-ghost {
+      background-color: rgba(16, 17, 21, 0.62);
+      color: #F4F2EE;
+      border-color: rgba(244, 242, 238, 0.34);
+    }
+
+    .btn-hero-ghost:hover {
+      background-color: rgba(244, 242, 238, 0.16);
+    }
+
+    .btn-danger {
+      background-color: var(--danger-subtle);
+      color: var(--danger-text);
+      border-color: var(--danger-text);
+    }
+
+    .btn-danger:hover {
+      background-color: var(--danger-text);
+      color: var(--bg-canvas);
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-hairline);
+      background-color: transparent;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color var(--t-fast), border-color var(--t-fast);
+    }
+
+    .icon-btn:hover {
+      background-color: var(--bg-elevated);
+      border-color: var(--border-control);
+    }
+
+    .icon-btn svg {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: square;
+    }
+
+    /* Main content container */
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 24px clamp(16px, 3vw, 40px) 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    /* Full-bleed cinematic hero stage */
+    .hero-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 21 / 9;
+      min-height: 340px;
+      max-height: 500px;
+      border-radius: var(--radius-hero);
+      overflow: hidden;
+      background-color: #090A0C;
+      box-shadow: var(--shadow-float);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .hero-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scale(1.01);
+      transform-origin: center center;
+    }
+
+    @keyframes kenBurns {
+      0%   { transform: scale(1.01) translate3d(0, 0, 0); }
+      50%  { transform: scale(1.08) translate3d(-1.2%, -0.8%, 0); }
+      100% { transform: scale(1.01) translate3d(0, 0, 0); }
+    }
+
+    .hero-stage.is-playing .hero-img {
+      animation: kenBurns 28s ease-in-out infinite;
+    }
+
+    /* High-contrast vignette scrim guaranteeing >= 8:1 over any photo. */
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgba(10, 11, 14, 0.90) 0%, rgba(10, 11, 14, 0.62) 42%, rgba(10, 11, 14, 0.10) 78%),
+        linear-gradient(0deg, rgba(10, 11, 14, 0.88) 0%, rgba(10, 11, 14, 0.25) 45%, transparent 72%);
+      pointer-events: none;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      padding: clamp(24px, 4vw, 48px);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      max-width: 640px;
+      color: #F4F2EE;
+    }
+
+    .hero-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #F4F2EE;
+      margin-bottom: 10px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #67C28D;
+    }
+
+    .status-dot.paused {
+      background-color: #EC8A5E;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(30px, 4vw, 46px);
+      font-weight: 700;
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      color: #F4F2EE;
+    }
+
+    .hero-desc {
+      margin: 12px 0 0;
+      font-size: 15px;
+      line-height: 1.5;
+      color: rgba(244, 242, 238, 0.88);
+      max-width: 52ch;
+    }
+
+    .hero-specs {
+      margin: 14px 0 22px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: rgba(244, 242, 238, 0.82);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Filter strip */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border-hairline);
+      padding-bottom: 14px;
+    }
+
+    .filter-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chip-tab {
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-control);
+      border: 1px solid transparent;
+      background-color: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 550;
+      transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+    }
+
+    .chip-tab:hover {
+      background-color: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+
+    .chip-tab[aria-pressed="true"] {
+      background-color: var(--accent-subtle);
+      border-color: var(--accent-text);
+      color: var(--text-primary);
+      font-weight: 650;
+    }
+
+    .filter-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .filter-controls label {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-control);
+      overflow: hidden;
+      background-color: var(--bg-surface);
+    }
+
+    .seg-btn {
+      height: 34px;
+      padding: 0 12px;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .seg-btn + .seg-btn {
+      border-left: 1px solid var(--border-hairline);
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background-color: var(--accent-subtle);
+      color: var(--accent-text);
+    }
+
+    /* Sweeping borderless gallery grid */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 28px 24px;
+    }
+
+    .gallery-grid.list-view {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .list-view .card {
+      flex-direction: row;
+      align-items: center;
+      gap: 18px;
+      padding: 10px 14px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-card);
+    }
+
+    .card-media {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: var(--radius-card);
+      overflow: hidden;
+      background-color: #101216;
+      box-shadow: var(--shadow-card);
+      border: 2px solid transparent;
+      transition: border-color var(--t-fast), transform var(--t-smooth);
+    }
+
+    .list-view .card-media {
+      width: 176px;
+      flex-shrink: 0;
+      box-shadow: none;
+    }
+
+    .card-select-btn {
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+
+    .card-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .card:hover .card-media img,
+    .card:focus-within .card-media img {
+      transform: scale(1.045);
+    }
+
+    .card.is-selected .card-media {
+      border-color: var(--accent-text);
+    }
+
+    .card-scrim-actions {
+      position: absolute;
+      inset: auto 0 0 0;
+      padding: 28px 12px 12px;
+      background: linear-gradient(0deg, rgba(10, 11, 14, 0.88) 0%, transparent 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      opacity: 0;
+      transition: opacity var(--t-fast);
+      pointer-events: none;
+    }
+
+    .card:hover .card-scrim-actions,
+    .card:focus-within .card-scrim-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .card-action-btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(244, 242, 238, 0.35);
+      background-color: rgba(14, 15, 18, 0.80);
+      color: #F4F2EE;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .card-action-btn.primary {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-on);
+    }
+
+    .card-action-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .card-badge-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 3px 8px;
+      border-radius: var(--radius-tag);
+      background-color: rgba(14, 15, 18, 0.84);
+      color: #F4F2EE;
+      font-size: 11px;
+      font-weight: 650;
+      border: 1px solid rgba(103, 194, 141, 0.65);
+      pointer-events: none;
+    }
+
+    .card-fav-top {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 3px 8px;
+      border-radius: var(--radius-tag);
+      background-color: rgba(14, 15, 18, 0.84);
+      color: #EC8A5E;
+      font-size: 11px;
+      font-weight: 650;
+      border: 1px solid rgba(236, 138, 94, 0.55);
+      pointer-events: none;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      padding: 0 2px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 650;
+      color: var(--text-primary);
+      line-height: 1.25;
+      display: block;
+    }
+
+    .card-spec {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      margin-top: 3px;
+      display: block;
+    }
+
+    .type-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--radius-tag);
+      background-color: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    /* Slide-over detail sheet (glass element 2 of 2 max). */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(10, 11, 14, 0.55);
+      z-index: 50;
+    }
+
+    .sheet-backdrop[hidden] {
+      display: none;
+    }
+
+    .detail-sheet {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      bottom: 12px;
+      width: min(390px, calc(100vw - 24px));
+      border-radius: var(--radius-sheet);
+      background-color: var(--bg-sheet);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--border-control);
+      box-shadow: var(--shadow-float);
+      z-index: 55;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .detail-sheet[hidden] {
+      display: none;
+    }
+
+    .sheet-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sheet-head h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+    }
+
+    .sheet-body {
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      flex: 1;
+    }
+
+    .sheet-preview {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 10px;
+      overflow: hidden;
+      background-color: #090A0C;
+      border: 1px solid var(--border-hairline);
+    }
+
+    .sheet-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 16px;
+      padding: 14px 0;
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .spec-k {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      display: block;
+    }
+
+    .spec-v {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .field-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-stack label {
+      font-size: 12.5px;
+      font-weight: 550;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .sheet-footer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Multi-monitor spatial stage */
+    .page-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .page-head h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .page-sub {
+      margin: 4px 0 0;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .desk-stage {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-hero);
+      padding: 44px 24px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-card);
+    }
+
+    .monitor-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: inherit;
+      font-family: inherit;
+    }
+
+    .monitor-bezel {
+      width: min(440px, 84vw);
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+      border: 5px solid #2C2F36;
+      overflow: hidden;
+      background-color: #090A0C;
+      box-shadow: var(--shadow-float);
+      transition: border-color var(--t-fast);
+    }
+
+    .monitor-unit.secondary .monitor-bezel {
+      width: min(320px, 78vw);
+    }
+
+    .monitor-unit[aria-pressed="true"] .monitor-bezel {
+      border-color: var(--accent-text);
+    }
+
+    .monitor-bezel img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .monitor-stand {
+      width: 72px;
+      height: 8px;
+      border-radius: 4px;
+      background-color: #4A4E57;
+    }
+
+    /* Settings view */
+    .settings-wrap {
+      max-width: 740px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .settings-section h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 650;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .setting-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      display: block;
+    }
+
+    .setting-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      display: block;
+    }
+
+    .switch-btn {
+      min-width: 82px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .switch-btn[aria-checked="true"] {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-on);
+    }
+
+    /* States */
+    .state-box {
+      padding: 48px 24px;
+      border: 1px dashed var(--border-control);
+      border-radius: var(--radius-hero);
+      background-color: var(--bg-surface);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .state-box h3 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .state-box p {
+      margin: 0;
+      color: var(--text-secondary);
+      max-width: 440px;
+    }
+
+    .skeleton-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px;
+    }
+
+    .skeleton-card {
+      aspect-ratio: 16 / 9;
+      border-radius: var(--radius-card);
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(10, 11, 14, 0.72);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      z-index: 60;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 480px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-sheet);
+      box-shadow: var(--shadow-float);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border-control);
+      border-radius: 10px;
+      padding: 28px 16px;
+      text-align: center;
+      background-color: var(--bg-canvas);
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent-text);
+      background-color: var(--accent-subtle);
+    }
+
+    .error-banner {
+      padding: 10px 12px;
+      border-radius: var(--radius-control);
+      background-color: var(--danger-subtle);
+      border: 1px solid var(--danger-text);
+      color: var(--danger-text);
+      font-size: 13px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 11px 18px;
+      border-radius: var(--radius-control);
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--accent-text);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 550;
+      box-shadow: var(--shadow-float);
+      z-index: 70;
+    }
+
+    .toast[hidden] {
+      display: none;
+    }
+
+    /* Responsive */
+    @media (max-width: 1080px) {
+      .gallery-grid,
+      .skeleton-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .search-wrap {
+        display: none;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .topbar {
+        height: auto;
+        min-height: 60px;
+        padding: 10px 14px;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .nav-tab[aria-current="page"]::after {
+        bottom: -2px;
+      }
+      .hero-stage {
+        aspect-ratio: 4 / 3;
+        min-height: 300px;
+      }
+      .gallery-grid,
+      .skeleton-grid {
+        grid-template-columns: 1fr;
+      }
+      .btn, .nav-tab, .chip-tab, .icon-btn, .seg-btn {
+        min-height: 44px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-stage.is-playing .hero-img {
+        animation: none !important;
+      }
+      *, *::before, *::after {
+        transition-duration: 0.001ms !important;
+      }
+    }
+
+    body.reduce-motion .hero-stage.is-playing .hero-img {
+      animation: none !important;
+    }
+    body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after {
+      transition-duration: 0.001ms !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-layer" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <button type="button" class="brand" id="brandHomeBtn" aria-label="Rust-WPP, kembali ke Jelajahi">
+      <span class="brand-mark" aria-hidden="true">RW</span>
+      <span>Rust-WPP</span>
+    </button>
+
+    <nav class="nav-tabs" aria-label="Navigasi utama">
+      <button type="button" class="nav-tab" data-nav="gallery" aria-current="page">Jelajahi</button>
+      <button type="button" class="nav-tab" data-nav="monitors">Monitor</button>
+      <button type="button" class="nav-tab" data-nav="settings">Pengaturan</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="search-wrap">
+        <label for="searchInput" class="sr-only">Cari wallpaper</label>
+        <input type="search" id="searchInput" class="field-input" placeholder="Cari judul atau tipe...">
+      </div>
+
+      <button type="button" class="icon-btn" id="themeBtn" aria-label="Ganti tema gelap atau terang" title="Ganti tema">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"></rect><path d="M12 4v16H4V4z" fill="currentColor" stroke="none"></path></svg>
+      </button>
+
+      <button type="button" class="btn btn-primary" id="openImportBtn">Tambah file</button>
+    </div>
+  </header>
+
+  <main id="mainContent"></main>
+
+  <!-- Slide-over detail sheet -->
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+  <aside class="detail-sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+    <div class="sheet-head">
+      <h2 id="sheetTitle">Atur wallpaper</h2>
+      <button type="button" class="icon-btn" id="closeSheetBtn" aria-label="Tutup panel detail">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+    <div class="sheet-footer" id="sheetFooter"></div>
+  </aside>
+
+  <!-- Import modal -->
+  <div class="modal-backdrop" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importTitle" hidden>
+    <div class="modal-panel">
+      <div class="sheet-head" style="padding:0; border:0;">
+        <h2 id="importTitle" style="font-size:18px; margin:0;">Tambah wallpaper lokal</h2>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Tutup dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
+        </button>
+      </div>
+      <p class="page-sub" style="margin:0;">Mendukung .mp4, .webm, .mkv, .html, dan paket shader .wgsl.</p>
+      <div class="dropzone" id="dropzone">
+        <p style="margin:0; font-weight:600;">Tarik file ke sini atau ketik nama file di bawah</p>
+        <p class="page-sub" style="margin:4px 0 0; font-size:12.5px;">Validasi ekstensi berjalan langsung di browser.</p>
+      </div>
+      <form id="importForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field-stack">
+          <label for="fileNameInput">Nama file</label>
+          <input type="text" id="fileNameInput" class="field-input" placeholder="Contoh: senja-gunung.mp4" required>
+        </div>
+        <div class="field-stack">
+          <label for="fileTypeSelect">Kategori</label>
+          <select id="fileTypeSelect" class="field-select">
+            <option value="video">Video</option>
+            <option value="web">Web</option>
+            <option value="shader">Shader</option>
+          </select>
+        </div>
+        <div class="error-banner" id="importError" role="alert" hidden></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-secondary" id="cancelImportBtn">Batal</button>
+          <button type="submit" class="btn btn-primary">Tambahkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+    const ALLOWED_EXT = ['.mp4', '.webm', '.mkv', '.html', '.wgsl'];
+
+    const state = {
+      nav: 'gallery',
+      filter: 'all',
+      search: '',
+      sort: 'recent',
+      layout: 'grid',
+      loading: false,
+      heroPaused: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      selectedId: 'kyoto-rain',
+      monitor1: 'kyoto-rain',
+      monitor2: 'basalt-coast',
+      monitorMode: 'per-monitor',
+      selectedMonitor: '1',
+      settings: {
+        igpuFirst: true,
+        pauseFullscreen: true,
+        pauseMaximized: true,
+        pauseBattery: true,
+        pauseLocked: true,
+        runStartup: false,
+        closeToTray: true,
+        fpsLimit: '60',
+        reduceMotion: false
+      },
+      items: [
+        {
+          id: 'kyoto-rain',
+          title: 'Hujan Malam Kyoto',
+          desc: 'Gang kayu tradisional di bawah cahaya lentera amber dan pantulan batu basah saat senja biru.',
+          type: 'video',
+          res: '3840x2160',
+          resRank: 4,
+          fps: 60,
+          ratio: '16:9',
+          addedOrder: 6,
+          fav: true,
+          fit: 'cover',
+          speed: 1.0,
+          volume: 30,
+          img: 'assets/kyoto-rain.jpg',
+          ambientA: 'rgba(222, 126, 56, 0.28)',
+          ambientB: 'rgba(38, 62, 92, 0.28)'
+        },
+        {
+          id: 'copper-dunes',
+          title: 'Bukit Pasir Tembaga',
+          desc: 'Lengkungan gurun minimalis saat fajar dengan sorotan terakota dan bayangan batu sabak.',
+          type: 'shader',
+          res: '3840x2160',
+          resRank: 4,
+          fps: 60,
+          ratio: '16:9',
+          addedOrder: 5,
+          fav: true,
+          fit: 'cover',
+          speed: 1.0,
+          volume: 0,
+          img: 'assets/copper-dunes.jpg',
+          ambientA: 'rgba(216, 108, 62, 0.28)',
+          ambientB: 'rgba(66, 70, 82, 0.24)'
+        },
+        {
+          id: 'basalt-coast',
+          title: 'Tebing Basalt Islandia',
+          desc: 'Pemandangan udara tebing vulkanik hitam berbalut kabut perak di waktu senja tenang.',
+          type: 'video',
+          res: '2560x1440',
+          resRank: 3,
+          fps: 60,
+          ratio: '16:9',
+          addedOrder: 4,
+          fav: false,
+          fit: 'cover',
+          speed: 1.0,
+          volume: 20,
+          img: 'assets/basalt-coast.jpg',
+          ambientA: 'rgba(72, 118, 146, 0.24)',
+          ambientB: 'rgba(182, 120, 84, 0.16)'
+        },
+        {
+          id: 'alpine-mist',
+          title: 'Kabut Hutan Alpen',
+          desc: 'Lapisan cemara gelap dan kabut pagi menuju puncak salju dengan nuansa pinus tenang.',
+          type: 'shader',
+          res: '3840x2160',
+          resRank: 4,
+          fps: 30,
+          ratio: '16:9',
+          addedOrder: 3,
+          fav: false,
+          fit: 'cover',
+          speed: 0.75,
+          volume: 0,
+          img: 'assets/alpine-mist.jpg',
+          ambientA: 'rgba(74, 114, 106, 0.24)',
+          ambientB: 'rgba(104, 130, 152, 0.22)'
+        },
+        {
+          id: 'orbital-eclipse',
+          title: 'Horison Orbit',
+          desc: 'Lengkung atmosfer Bumi dari orbit rendah dengan garis fajar amber tipis di atas ruang gelap.',
+          type: 'web',
+          res: '3840x2160',
+          resRank: 4,
+          fps: 60,
+          ratio: '16:9',
+          addedOrder: 2,
+          fav: false,
+          fit: 'cover',
+          speed: 1.0,
+          volume: 0,
+          img: 'assets/orbital-eclipse.jpg',
+          ambientA: 'rgba(220, 140, 74, 0.22)',
+          ambientB: 'rgba(42, 76, 122, 0.26)'
+        },
+        {
+          id: 'glass-waves',
+          title: 'Refraksi Kaca Tembaga',
+          desc: 'Makro arsitektural lembar kaca asap dan tembaga buram dengan pencahayaan tepi halus.',
+          type: 'shader',
+          res: '2560x1440',
+          resRank: 3,
+          fps: 60,
+          ratio: '16:9',
+          addedOrder: 1,
+          fav: false,
+          fit: 'cover',
+          speed: 1.0,
+          volume: 0,
+          img: 'assets/glass-waves.jpg',
+          ambientA: 'rgba(198, 112, 62, 0.24)',
+          ambientB: 'rgba(58, 56, 62, 0.26)'
+        }
+      ]
+    };
+
+    const mainContent = document.getElementById('mainContent');
+    const detailSheet = document.getElementById('detailSheet');
+    const sheetBackdrop = document.getElementById('sheetBackdrop');
+    const importModal = document.getElementById('importModal');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    let lastFocus = null;
+
+    function showToast(text) {
+      toastEl.textContent = text;
+      toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2500);
+    }
+
+    function typeLabel(t) {
+      if (t === 'video') return 'Video';
+      if (t === 'web') return 'Web';
+      return 'Shader';
+    }
+
+    function applyAmbient(item) {
+      if (!item) return;
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const root = document.documentElement.style;
+      if (isLight) {
+        root.setProperty('--ambient-a', 'rgba(204, 106, 52, 0.09)');
+        root.setProperty('--ambient-b', 'rgba(70, 96, 130, 0.07)');
+      } else {
+        root.setProperty('--ambient-a', item.ambientA);
+        root.setProperty('--ambient-b', item.ambientB);
+      }
+    }
+
+    function getFiltered() {
+      let list = state.items.slice();
+      if (state.filter === 'favorites') list = list.filter(i => i.fav);
+      else if (state.filter !== 'all') list = list.filter(i => i.type === state.filter);
+      const q = state.search.trim().toLowerCase();
+      if (q) {
+        list = list.filter(i =>
+          i.title.toLowerCase().includes(q) ||
+          i.type.toLowerCase().includes(q) ||
+          i.desc.toLowerCase().includes(q)
+        );
+      }
+      if (state.sort === 'name') list.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+      else if (state.sort === 'res') list.sort((a, b) => b.resRank - a.resRank || b.addedOrder - a.addedOrder);
+      else list.sort((a, b) => b.addedOrder - a.addedOrder);
+      return list;
+    }
+
+    function renderGallery() {
+      const hero = state.items.find(i => i.id === state.selectedId) || state.items[0];
+      applyAmbient(hero);
+      const list = getFiltered();
+      const isHeroActive = hero && hero.id === state.monitor1;
+
+      const heroHtml = hero ? `
+        <section class="hero-stage ${state.heroPaused ? '' : 'is-playing'}" aria-label="Sorotan wallpaper terpilih">
+          <img class="hero-img" src="${hero.img}" alt="${hero.title}" width="1600" height="900" fetchpriority="high">
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-content">
+            <span class="hero-status">
+              <span class="status-dot ${isHeroActive ? '' : 'paused'}" aria-hidden="true"></span>
+              ${isHeroActive ? 'Sedang aktif di Monitor 1' : 'Pratinjau terpilih'}
+            </span>
+            <h1 class="hero-title">${hero.title}</h1>
+            <p class="hero-desc">${hero.desc}</p>
+            <div class="hero-specs">
+              <span>${typeLabel(hero.type)}</span>
+              <span>${hero.res}</span>
+              <span>${hero.fps} FPS</span>
+              <span>${hero.ratio}</span>
+            </div>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary" id="heroApplyBtn">
+                ${isHeroActive ? 'Terpasang di Monitor 1' : 'Terapkan ke Monitor 1'}
+              </button>
+              <button type="button" class="btn btn-hero-ghost" id="heroDetailBtn">Atur & detail</button>
+              <button type="button" class="btn btn-hero-ghost" id="heroFavBtn" aria-pressed="${hero.fav}">
+                ${hero.fav ? 'Difavoritkan' : 'Favoritkan'}
+              </button>
+              <button type="button" class="btn btn-hero-ghost" id="heroPauseBtn" aria-pressed="${state.heroPaused}">
+                ${state.heroPaused ? 'Putar gerak' : 'Jeda gerak'}
+              </button>
+            </div>
+          </div>
+        </section>
+      ` : '';
+
+      const filterTabs = [
+        ['all', `Semua (${state.items.length})`],
+        ['favorites', `Favorit (${state.items.filter(i => i.fav).length})`],
+        ['video', 'Video'],
+        ['web', 'Web'],
+        ['shader', 'Shader']
+      ];
+
+      let gridHtml = '';
+      if (state.loading) {
+        gridHtml = `
+          <div aria-busy="true" aria-label="Memindai koleksi lokal">
+            <p class="page-sub" style="margin-bottom:14px;">Memindai folder wallpaper lokal...</p>
+            <div class="skeleton-grid">
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+            </div>
+          </div>
+        `;
+      } else if (list.length === 0) {
+        const filtered = state.filter !== 'all' || state.search.trim().length > 0;
+        gridHtml = `
+          <div class="state-box" role="status">
+            <h3>${filtered ? 'Tidak ada wallpaper yang cocok' : 'Koleksi masih kosong'}</h3>
+            <p>${filtered ? 'Coba kata kunci lain atau tampilkan kembali semua kategori.' : 'Tambahkan file video, web, atau shader lokal untuk memulai.'}</p>
+            <button type="button" class="btn btn-secondary" id="emptyResetBtn">${filtered ? 'Tampilkan semua' : 'Tambah file'}</button>
+          </div>
+        `;
+      } else {
+        gridHtml = `
+          <section aria-label="Galeri wallpaper">
+            <div class="gallery-grid ${state.layout === 'list' ? 'list-view' : ''}">
+              ${list.map(item => {
+                const m1 = item.id === state.monitor1;
+                const m2 = item.id === state.monitor2 && state.monitorMode === 'per-monitor';
+                const badge = m1 && m2 ? 'M1, M2' : m1 ? 'Monitor 1' : m2 ? 'Monitor 2' : '';
+                return `
+                  <article class="card ${state.selectedId === item.id ? 'is-selected' : ''}">
+                    <div class="card-media">
+                      <button type="button" class="card-select-btn" data-select="${item.id}" aria-label="Pilih ${item.title}">
+                        <img src="${item.img}" alt="${item.title}" width="640" height="360" loading="lazy">
+                      </button>
+                      ${badge ? `<span class="card-badge-top">${badge}</span>` : ''}
+                      ${item.fav ? `<span class="card-fav-top">Favorit</span>` : ''}
+                      <div class="card-scrim-actions">
+                        <button type="button" class="card-action-btn primary" data-quick-apply="${item.id}">Terapkan</button>
+                        <button type="button" class="card-action-btn" data-open-detail="${item.id}">Detail</button>
+                      </div>
+                    </div>
+                    <div class="card-meta">
+                      <div>
+                        <span class="card-title">${item.title}</span>
+                        <span class="card-spec">${item.res} / ${item.fps} FPS</span>
+                      </div>
+                      <span class="type-tag">${typeLabel(item.type)}</span>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+      }
+
+      mainContent.innerHTML = `
+        ${heroHtml}
+        <section class="filter-bar" aria-label="Filter dan pengurutan">
+          <div class="filter-tabs" role="group" aria-label="Kategori">
+            ${filterTabs.map(([k, label]) => `
+              <button type="button" class="chip-tab" data-filter="${k}" aria-pressed="${state.filter === k}">${label}</button>
+            `).join('')}
+          </div>
+          <div class="filter-controls">
+            <label for="sortSelect">Urutkan</label>
+            <select id="sortSelect" class="field-select">
+              <option value="recent" ${state.sort === 'recent' ? 'selected' : ''}>Terbaru</option>
+              <option value="name" ${state.sort === 'name' ? 'selected' : ''}>Nama A-Z</option>
+              <option value="res" ${state.sort === 'res' ? 'selected' : ''}>Resolusi</option>
+            </select>
+            <div class="segmented" role="group" aria-label="Mode tampilan">
+              <button type="button" class="seg-btn" id="gridBtn" aria-pressed="${state.layout === 'grid'}">Grid</button>
+              <button type="button" class="seg-btn" id="listBtn" aria-pressed="${state.layout === 'list'}">Daftar</button>
+            </div>
+            <button type="button" class="btn btn-secondary" id="scanBtn">Pindai</button>
+          </div>
+        </section>
+        ${gridHtml}
+      `;
+
+      if (hero) {
+        document.getElementById('heroApplyBtn').addEventListener('click', () => {
+          state.monitor1 = hero.id;
+          renderGallery();
+          showToast(`${hero.title} diterapkan ke Monitor 1.`);
+        });
+        document.getElementById('heroDetailBtn').addEventListener('click', (e) => openDetailSheet(hero.id, e.currentTarget));
+        document.getElementById('heroFavBtn').addEventListener('click', () => {
+          hero.fav = !hero.fav;
+          renderGallery();
+          showToast(hero.fav ? `${hero.title} ditambahkan ke favorit.` : `${hero.title} dihapus dari favorit.`);
+        });
+        document.getElementById('heroPauseBtn').addEventListener('click', () => {
+          state.heroPaused = !state.heroPaused;
+          renderGallery();
+        });
+      }
+
+      mainContent.querySelectorAll('[data-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.filter = btn.dataset.filter;
+          renderGallery();
+        });
+      });
+
+      document.getElementById('sortSelect').addEventListener('change', (e) => {
+        state.sort = e.target.value;
+        renderGallery();
+      });
+
+      document.getElementById('gridBtn').addEventListener('click', () => {
+        state.layout = 'grid';
+        renderGallery();
+      });
+
+      document.getElementById('listBtn').addEventListener('click', () => {
+        state.layout = 'list';
+        renderGallery();
+      });
+
+      document.getElementById('scanBtn').addEventListener('click', () => {
+        state.loading = true;
+        renderGallery();
+        setTimeout(() => {
+          state.loading = false;
+          renderGallery();
+          showToast('Pemindaian folder selesai.');
+        }, 800);
+      });
+
+      const emptyReset = document.getElementById('emptyResetBtn');
+      if (emptyReset) {
+        emptyReset.addEventListener('click', () => {
+          if (state.filter !== 'all' || state.search.trim()) {
+            state.filter = 'all';
+            state.search = '';
+            document.getElementById('searchInput').value = '';
+            renderGallery();
+          } else {
+            openImportModal(emptyReset);
+          }
+        });
+      }
+
+      mainContent.querySelectorAll('[data-select]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedId = btn.dataset.select;
+          renderGallery();
+          window.scrollTo({ top: 0, behavior: state.settings.reduceMotion ? 'auto' : 'smooth' });
+        });
+      });
+
+      mainContent.querySelectorAll('[data-quick-apply]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.items.find(i => i.id === btn.dataset.quickApply);
+          if (!item) return;
+          state.monitor1 = item.id;
+          state.selectedId = item.id;
+          renderGallery();
+          showToast(`${item.title} diterapkan ke Monitor 1.`);
+        });
+      });
+
+      mainContent.querySelectorAll('[data-open-detail]').forEach(btn => {
+        btn.addEventListener('click', (e) => openDetailSheet(btn.dataset.openDetail, e.currentTarget));
+      });
+    }
+
+    function renderMonitors() {
+      const m1 = state.items.find(i => i.id === state.monitor1) || state.items[0];
+      const m2 = state.monitorMode === 'clone' ? m1 : (state.items.find(i => i.id === state.monitor2) || state.items[0]);
+      applyAmbient(state.selectedMonitor === '1' ? m1 : m2);
+      const activeName = state.selectedMonitor === '1' ? 'Monitor 1 (Utama)' : 'Monitor 2 (Sekunder)';
+
+      mainContent.innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>Monitor</h1>
+            <p class="page-sub">Pilih layar untuk mengatur wallpaper dan mode tata letak multi-monitor.</p>
+          </div>
+          <div class="segmented" role="group" aria-label="Mode tampilan multi-monitor">
+            <button type="button" class="seg-btn" data-mode="per-monitor" aria-pressed="${state.monitorMode === 'per-monitor'}">Per-Monitor</button>
+            <button type="button" class="seg-btn" data-mode="clone" aria-pressed="${state.monitorMode === 'clone'}">Clone</button>
+            <button type="button" class="seg-btn" data-mode="span" aria-pressed="${state.monitorMode === 'span'}">Span</button>
+          </div>
+        </div>
+
+        <section class="desk-stage" aria-label="Susunan monitor aktif">
+          <button type="button" class="monitor-unit" data-mon="1" aria-pressed="${state.selectedMonitor === '1'}">
+            <span class="monitor-bezel">
+              ${m1 ? `<img src="${m1.img}" alt="Wallpaper ${m1.title} di Monitor 1">` : ''}
+            </span>
+            <span class="monitor-stand" aria-hidden="true"></span>
+            <strong style="font-size:14.5px;">Monitor 1 (Utama)</strong>
+            <span class="card-spec">2560x1440 / ${m1 ? m1.title : 'Kosong'}</span>
+          </button>
+
+          <button type="button" class="monitor-unit secondary" data-mon="2" aria-pressed="${state.selectedMonitor === '2'}">
+            <span class="monitor-bezel">
+              ${m2 ? `<img src="${m2.img}" alt="Wallpaper ${m2.title} di Monitor 2">` : ''}
+            </span>
+            <span class="monitor-stand" aria-hidden="true"></span>
+            <strong style="font-size:14.5px;">Monitor 2 (Sekunder)</strong>
+            <span class="card-spec">1920x1080 / ${m2 ? m2.title : 'Kosong'}</span>
+          </button>
+        </section>
+
+        <section class="settings-wrap" style="margin:0; max-width:none;">
+          <div class="setting-row">
+            <div>
+              <span class="setting-title">Wallpaper untuk ${activeName}</span>
+              <span class="setting-desc">Pembaruan langsung terlihat pada bingkai monitor di atas.</span>
+            </div>
+            <label for="monSelect" class="sr-only">Pilih wallpaper</label>
+            <select id="monSelect" class="field-select">
+              ${state.items.map(i => `<option value="${i.id}" ${(state.selectedMonitor === '1' ? state.monitor1 : state.monitor2) === i.id ? 'selected' : ''}>${i.title}</option>`).join('')}
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <span class="setting-title">Jeda otomatis per layar</span>
+              <span class="setting-desc">Menjeda hanya layar yang tertutup game atau aplikasi fullscreen.</span>
+            </div>
+            <span class="type-tag">${state.settings.pauseFullscreen ? 'Aktif' : 'Nonaktif'}</span>
+          </div>
+        </section>
+      `;
+
+      mainContent.querySelectorAll('[data-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.monitorMode = btn.dataset.mode;
+          renderMonitors();
+          showToast(`Mode multi-monitor diubah ke ${state.monitorMode}.`);
+        });
+      });
+
+      mainContent.querySelectorAll('[data-mon]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedMonitor = btn.dataset.mon;
+          renderMonitors();
+        });
+      });
+
+      document.getElementById('monSelect').addEventListener('change', (e) => {
+        if (state.selectedMonitor === '1' || state.monitorMode === 'clone') state.monitor1 = e.target.value;
+        if (state.selectedMonitor === '2' || state.monitorMode === 'clone') state.monitor2 = e.target.value;
+        renderMonitors();
+        showToast('Wallpaper monitor diperbarui.');
+      });
+    }
+
+    function renderSettings() {
+      const s = state.settings;
+      const row = (k, title, desc) => `
+        <div class="setting-row">
+          <div>
+            <span class="setting-title">${title}</span>
+            <span class="setting-desc">${desc}</span>
+          </div>
+          <button type="button" class="switch-btn" role="switch" data-setting="${k}" aria-checked="${s[k]}" aria-label="${title}">
+            ${s[k] ? 'Aktif' : 'Mati'}
+          </button>
+        </div>
+      `;
+
+      mainContent.innerHTML = `
+        <div class="settings-wrap">
+          <div class="page-head">
+            <div>
+              <h1>Pengaturan</h1>
+              <p class="page-sub">Preferensi performa, hemat daya, dan perilaku jendela Rust-WPP.</p>
+            </div>
+          </div>
+
+          <section class="settings-section" aria-label="Performa">
+            <h2>Performa</h2>
+            ${row('igpuFirst', 'Prioritaskan iGPU (Hemat daya)', 'Menjaga GPU diskrit laptop tetap tidur saat wallpaper berjalan.')}
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">Batas frame rate</span>
+                <span class="setting-desc">Membatasi frame rate render agar pemakaian daya tetap efisien.</span>
+              </div>
+              <label for="fpsSelect" class="sr-only">Batas frame rate</label>
+              <select id="fpsSelect" class="field-select">
+                <option value="30" ${s.fpsLimit === '30' ? 'selected' : ''}>30 FPS</option>
+                <option value="60" ${s.fpsLimit === '60' ? 'selected' : ''}>60 FPS</option>
+                <option value="120" ${s.fpsLimit === '120' ? 'selected' : ''}>120 FPS</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="settings-section" aria-label="Jeda otomatis">
+            <h2>Jeda otomatis</h2>
+            ${row('pauseFullscreen', 'Saat aplikasi fullscreen aktif', 'Berhenti merender ketika game atau video layar penuh berjalan.')}
+            ${row('pauseMaximized', 'Saat jendela maximized', 'Mengurangi beban GPU saat layar tertutup aplikasi kerja.')}
+            ${row('pauseBattery', 'Saat mode baterai', 'Otomatis menjeda wallpaper ketika charger laptop dilepas.')}
+            ${row('pauseLocked', 'Saat layar terkunci', 'Berhenti merender saat sesi Windows dalam keadaan terkunci.')}
+          </section>
+
+          <section class="settings-section" aria-label="Sistem dan tampilan">
+            <h2>Sistem & tampilan</h2>
+            ${row('runStartup', 'Jalankan saat Windows mulai', 'Memulai wallpaper di latar belakang saat login.')}
+            ${row('closeToTray', 'Tutup ke system tray', 'Menutup jendela galeri sambil membiarkan wallpaper tetap berjalan.')}
+            ${row('reduceMotion', 'Kurangi animasi antarmuka', 'Menonaktifkan gerak lambat hero dan transisi antarmuka.')}
+          </section>
+        </div>
+      `;
+
+      mainContent.querySelectorAll('[data-setting]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.setting;
+          state.settings[k] = !state.settings[k];
+          if (k === 'reduceMotion') {
+            document.body.classList.toggle('reduce-motion', state.settings.reduceMotion);
+            if (state.settings.reduceMotion) state.heroPaused = true;
+          }
+          renderSettings();
+          showToast('Pengaturan disimpan.');
+        });
+      });
+
+      document.getElementById('fpsSelect').addEventListener('change', (e) => {
+        state.settings.fpsLimit = e.target.value;
+        showToast(`Batas frame rate diatur ke ${e.target.value} FPS.`);
+      });
+    }
+
+    function openDetailSheet(id, trigger) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      state.selectedId = id;
+      lastFocus = trigger || document.activeElement;
+
+      document.getElementById('sheetTitle').textContent = item.title;
+      document.getElementById('sheetBody').innerHTML = `
+        <div class="sheet-preview">
+          <img src="${item.img}" alt="${item.title}">
+        </div>
+        <p class="page-sub" style="margin:0;">${item.desc}</p>
+        <div class="spec-grid">
+          <div><span class="spec-k">Tipe</span><span class="spec-v">${typeLabel(item.type)}</span></div>
+          <div><span class="spec-k">Resolusi</span><span class="spec-v">${item.res}</span></div>
+          <div><span class="spec-k">Frame rate</span><span class="spec-v">${item.fps} FPS</span></div>
+          <div><span class="spec-k">Rasio</span><span class="spec-v">${item.ratio}</span></div>
+        </div>
+        <div class="field-stack">
+          <label for="sheetTarget">Target monitor</label>
+          <select id="sheetTarget" class="field-select">
+            <option value="m1">Monitor 1 (Utama)</option>
+            <option value="m2">Monitor 2 (Sekunder)</option>
+            <option value="all">Semua monitor</option>
+          </select>
+        </div>
+        <div class="field-stack">
+          <label for="sheetFit">Mode tampilan</label>
+          <select id="sheetFit" class="field-select">
+            <option value="cover" ${item.fit === 'cover' ? 'selected' : ''}>Cover (penuh layar)</option>
+            <option value="contain" ${item.fit === 'contain' ? 'selected' : ''}>Contain (sesuai rasio)</option>
+            <option value="stretch" ${item.fit === 'stretch' ? 'selected' : ''}>Stretch (regangkan)</option>
+          </select>
+        </div>
+        <div class="field-stack">
+          <label for="sheetSpeed">Kecepatan <span class="spec-v" id="sheetSpeedVal">${item.speed.toFixed(2)}x</span></label>
+          <input type="range" id="sheetSpeed" min="0.25" max="2" step="0.25" value="${item.speed}">
+        </div>
+        <div class="field-stack">
+          <label for="sheetVol">Volume audio <span class="spec-v" id="sheetVolVal">${item.type === 'shader' ? 'N/A' : item.volume + '%'}</span></label>
+          <input type="range" id="sheetVol" min="0" max="100" step="5" value="${item.volume}" ${item.type === 'shader' ? 'disabled' : ''}>
+        </div>
+      `;
+
+      document.getElementById('sheetFooter').innerHTML = `
+        <button type="button" class="btn btn-primary" id="sheetApplyBtn">Terapkan ke Desktop</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" id="sheetFavBtn" aria-pressed="${item.fav}">${item.fav ? 'Hapus favorit' : 'Favoritkan'}</button>
+          <button type="button" class="btn btn-danger" id="sheetDelBtn">Hapus</button>
+        </div>
+      `;
+
+      document.getElementById('sheetFit').addEventListener('change', (e) => {
+        item.fit = e.target.value;
+        showToast(`Mode tampilan diubah ke ${item.fit}.`);
+      });
+      document.getElementById('sheetSpeed').addEventListener('input', (e) => {
+        item.speed = Number(e.target.value);
+        document.getElementById('sheetSpeedVal').textContent = item.speed.toFixed(2) + 'x';
+      });
+      const vol = document.getElementById('sheetVol');
+      if (vol && !vol.disabled) {
+        vol.addEventListener('input', (e) => {
+          item.volume = Number(e.target.value);
+          document.getElementById('sheetVolVal').textContent = item.volume + '%';
+        });
+      }
+      document.getElementById('sheetApplyBtn').addEventListener('click', () => {
+        const target = document.getElementById('sheetTarget').value;
+        if (target === 'm1' || target === 'all') state.monitor1 = item.id;
+        if (target === 'm2' || target === 'all') state.monitor2 = item.id;
+        closeDetailSheet();
+        renderCurrent();
+        showToast(`${item.title} diterapkan ke ${target === 'all' ? 'semua monitor' : target === 'm1' ? 'Monitor 1' : 'Monitor 2'}.`);
+      });
+      document.getElementById('sheetFavBtn').addEventListener('click', () => {
+        item.fav = !item.fav;
+        openDetailSheet(item.id, lastFocus);
+        renderCurrent();
+      });
+      document.getElementById('sheetDelBtn').addEventListener('click', () => {
+        state.items = state.items.filter(i => i.id !== item.id);
+        state.selectedId = state.items[0] ? state.items[0].id : null;
+        if (state.monitor1 === item.id) state.monitor1 = state.selectedId;
+        if (state.monitor2 === item.id) state.monitor2 = state.selectedId;
+        closeDetailSheet();
+        renderCurrent();
+        showToast(`${item.title} dihapus dari koleksi.`);
+      });
+
+      sheetBackdrop.hidden = false;
+      detailSheet.hidden = false;
+      document.getElementById('closeSheetBtn').focus();
+    }
+
+    function closeDetailSheet() {
+      sheetBackdrop.hidden = true;
+      detailSheet.hidden = true;
+      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    }
+
+    function openImportModal(trigger) {
+      lastFocus = trigger || document.activeElement;
+      document.getElementById('importError').hidden = true;
+      document.getElementById('fileNameInput').value = '';
+      importModal.hidden = false;
+      document.getElementById('fileNameInput').focus();
+    }
+
+    function closeImportModal() {
+      importModal.hidden = true;
+      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    }
+
+    function renderCurrent() {
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        if (btn.dataset.nav === state.nav) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+      });
+      if (state.nav === 'monitors') renderMonitors();
+      else if (state.nav === 'settings') renderSettings();
+      else renderGallery();
+    }
+
+    document.getElementById('brandHomeBtn').addEventListener('click', () => {
+      state.nav = 'gallery';
+      renderCurrent();
+    });
+
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.nav = btn.dataset.nav;
+        renderCurrent();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.search = e.target.value;
+      if (state.nav !== 'gallery') state.nav = 'gallery';
+      renderCurrent();
+    });
+
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      applyAmbient(state.items.find(i => i.id === state.selectedId) || state.items[0]);
+      showToast(next === 'dark' ? 'Tema gelap aktif.' : 'Tema terang aktif.');
+    });
+
+    document.getElementById('openImportBtn').addEventListener('click', (e) => openImportModal(e.currentTarget));
+    document.getElementById('closeSheetBtn').addEventListener('click', closeDetailSheet);
+    sheetBackdrop.addEventListener('click', closeDetailSheet);
+    document.getElementById('closeModalBtn').addEventListener('click', closeImportModal);
+    document.getElementById('cancelImportBtn').addEventListener('click', closeImportModal);
+    importModal.addEventListener('click', (e) => { if (e.target === importModal) closeImportModal(); });
+
+    const dropzone = document.getElementById('dropzone');
+    ['dragenter', 'dragover'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
+    dropzone.addEventListener('drop', (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) document.getElementById('fileNameInput').value = f.name;
+    });
+
+    document.getElementById('importForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const raw = document.getElementById('fileNameInput').value.trim();
+      const err = document.getElementById('importError');
+      if (!ALLOWED_EXT.some(ext => raw.toLowerCase().endsWith(ext))) {
+        err.textContent = 'Format tidak didukung. Gunakan .mp4, .webm, .mkv, .html, atau .wgsl.';
+        err.hidden = false;
+        return;
+      }
+      err.hidden = true;
+      const type = document.getElementById('fileTypeSelect').value;
+      const title = raw.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+      const item = {
+        id: 'local-' + Date.now(),
+        title: title.charAt(0).toUpperCase() + title.slice(1),
+        desc: 'Wallpaper lokal yang baru ditambahkan ke koleksi Rust-WPP.',
+        type,
+        res: '1920x1080',
+        resRank: 2,
+        fps: 60,
+        ratio: '16:9',
+        addedOrder: state.items.length + 1,
+        fav: false,
+        fit: 'cover',
+        speed: 1.0,
+        volume: type === 'shader' ? 0 : 25,
+        img: type === 'video' ? 'assets/basalt-coast.jpg' : type === 'web' ? 'assets/orbital-eclipse.jpg' : 'assets/glass-waves.jpg',
+        ambientA: 'rgba(204, 106, 52, 0.24)',
+        ambientB: 'rgba(66, 82, 104, 0.22)'
+      };
+      state.items.unshift(item);
+      state.selectedId = item.id;
+      state.nav = 'gallery';
+      closeImportModal();
+      renderCurrent();
+      showToast(`${item.title} berhasil ditambahkan.`);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!importModal.hidden) closeImportModal();
+        else if (!detailSheet.hidden) closeDetailSheet();
+      }
+    });
+
+    renderCurrent();
+  </script>
+</body>
+</html>

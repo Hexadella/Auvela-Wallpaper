@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rust-WPP, Galeri Wallpaper Hidup</title>
+  <style>
+    :root {
+      --bg-canvas: #0E0F12;
+      --bg-surface: #16181D;
+      --bg-elevated: #1F2229;
+      --bg-nav: #111317;
+      --bg-sheet: rgba(20, 22, 27, 0.90);
+      --border-hairline: rgba(244, 242, 238, 0.09);
+      --border-control: #6E7380;
+      --text-primary: #F4F2EE;
+      --text-secondary: #B0B2BA;
+      --accent: #E06D3E;
+      --accent-hover: #EA8458;
+      --accent-text: #EC8A5E;
+      --accent-on: #111214;
+      --accent-subtle: rgba(224, 109, 62, 0.16);
+      --success-text: #67C28D;
+      --danger-text: #F27979;
+      --danger-subtle: rgba(242, 121, 121, 0.12);
+      --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.38);
+      --shadow-float: 0 24px 64px rgba(0, 0, 0, 0.58);
+      --ambient-a: rgba(216, 108, 62, 0.26);
+      --ambient-b: rgba(42, 58, 84, 0.22);
+
+      --font-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+      --font-ui: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+
+      --radius-hero: 20px;
+      --radius-card: 14px;
+      --radius-sheet: 16px;
+      --radius-control: 8px;
+      --radius-tag: 5px;
+      --t-fast: 170ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      --t-smooth: 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html[data-theme="light"] {
+      --bg-canvas: #F5F3EF;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #EBE7E0;
+      --bg-nav: #F5F3EF;
+      --bg-sheet: rgba(255, 255, 255, 0.94);
+      --border-hairline: rgba(24, 25, 28, 0.10);
+      --border-control: #7A766E;
+      --text-primary: #18191C;
+      --text-secondary: #52545B;
+      --accent: #B3461C;
+      --accent-hover: #963814;
+      --accent-text: #A84118;
+      --accent-on: #FFFFFF;
+      --accent-subtle: rgba(179, 70, 28, 0.10);
+      --success-text: #1E6E43;
+      --danger-text: #B42323;
+      --danger-subtle: rgba(180, 35, 35, 0.08);
+      --shadow-card: 0 10px 28px rgba(24, 25, 28, 0.10);
+      --shadow-float: 0 22px 54px rgba(24, 25, 28, 0.18);
+      --ambient-a: rgba(204, 106, 52, 0.10);
+      --ambient-b: rgba(70, 96, 130, 0.08);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .ambient-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 75% 55% at 22% 8%, var(--ambient-a), transparent 65%),
+        radial-gradient(ellipse 65% 50% at 84% 18%, var(--ambient-b), transparent 68%);
+      transition: background 900ms ease;
+    }
+
+    a[href], button:not(:disabled), select:not(:disabled), label[for], input[type="range"]:not(:disabled) {
+      cursor: pointer;
+    }
+
+    button:disabled, select:disabled, input:disabled {
+      cursor: not-allowed;
+      opacity: 0.52;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-text);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 64px;
+      padding: 0 clamp(16px, 3vw, 38px);
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      background-color: var(--bg-nav);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: transparent;
+      border: 0;
+      padding: 4px 0;
+      color: var(--text-primary);
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 680;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .nav-tabs { display: flex; align-items: center; gap: 4px; }
+
+    .nav-tab {
+      position: relative;
+      height: 36px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 550;
+      transition: color var(--t-fast), background-color var(--t-fast);
+      white-space: nowrap;
+    }
+
+    .nav-tab:hover { color: var(--text-primary); background-color: var(--bg-elevated); }
+    .nav-tab[aria-current="page"] { color: var(--text-primary); font-weight: 650; }
+    .nav-tab[aria-current="page"]::after {
+      content: "";
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: -14px;
+      height: 2px;
+      background-color: var(--accent-text);
+    }
+
+    .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+    .search-wrap { width: clamp(160px, 20vw, 240px); }
+
+    .field-input, .field-select {
+      height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-control);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+    }
+
+    .field-input { width: 100%; }
+    .field-input::placeholder { color: var(--text-secondary); }
+    .field-input:focus, .field-select:focus { border-color: var(--accent-text); }
+
+    .btn {
+      min-height: 36px;
+      padding: 0 15px;
+      border-radius: var(--radius-control);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: background-color var(--t-fast), border-color var(--t-fast), transform var(--t-fast);
+    }
+
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background-color: var(--accent); color: var(--accent-on); }
+    .btn-primary:hover { background-color: var(--accent-hover); }
+    .btn-secondary { background-color: var(--bg-surface); color: var(--text-primary); border-color: var(--border-control); }
+    .btn-secondary:hover { background-color: var(--bg-elevated); }
+    .btn-hero-ghost { background-color: rgba(16, 17, 21, 0.65); color: #F4F2EE; border-color: rgba(244, 242, 238, 0.34); }
+    .btn-hero-ghost:hover { background-color: rgba(244, 242, 238, 0.16); }
+    .btn-danger { background-color: var(--danger-subtle); color: var(--danger-text); border-color: var(--danger-text); }
+    .btn-danger:hover { background-color: var(--danger-text); color: var(--bg-canvas); }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-hairline);
+      background: transparent;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .icon-btn:hover { background-color: var(--bg-elevated); border-color: var(--border-control); }
+    .icon-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: square; }
+
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 24px clamp(16px, 3vw, 38px) 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .hero-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 21 / 9;
+      min-height: 330px;
+      max-height: 480px;
+      border-radius: var(--radius-hero);
+      overflow: hidden;
+      background-color: #090A0C;
+      box-shadow: var(--shadow-float);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .hero-img, .hero-web-frame {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border: 0;
+    }
+
+    .hero-web-frame {
+      pointer-events: none;
+      background-color: #090A0C;
+    }
+
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgba(10, 11, 14, 0.90) 0%, rgba(10, 11, 14, 0.62) 44%, rgba(10, 11, 14, 0.12) 78%),
+        linear-gradient(0deg, rgba(10, 11, 14, 0.88) 0%, rgba(10, 11, 14, 0.22) 45%, transparent 72%);
+      pointer-events: none;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      padding: clamp(22px, 3.6vw, 44px);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      max-width: 650px;
+      color: #F4F2EE;
+    }
+
+    .hero-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #F4F2EE;
+      margin-bottom: 10px;
+    }
+
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background-color: #67C28D; }
+    .status-dot.paused { background-color: #EC8A5E; }
+
+    .hero-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(28px, 3.8vw, 44px);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+    }
+
+    .hero-desc {
+      margin: 10px 0 0;
+      font-size: 14.5px;
+      color: rgba(244, 242, 238, 0.88);
+      max-width: 54ch;
+    }
+
+    .hero-specs {
+      margin: 12px 0 20px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: rgba(244, 242, 238, 0.82);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .hero-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border-hairline);
+      padding-bottom: 14px;
+    }
+
+    .filter-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .chip-tab {
+      height: 34px;
+      padding: 0 13px;
+      border-radius: var(--radius-control);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 550;
+    }
+
+    .chip-tab:hover { background-color: var(--bg-elevated); color: var(--text-primary); }
+    .chip-tab[aria-pressed="true"] {
+      background-color: var(--accent-subtle);
+      border-color: var(--accent-text);
+      color: var(--text-primary);
+      font-weight: 650;
+    }
+
+    .filter-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .filter-controls label { font-size: 12.5px; color: var(--text-secondary); }
+
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-control);
+      overflow: hidden;
+      background-color: var(--bg-surface);
+    }
+
+    .seg-btn {
+      height: 34px;
+      padding: 0 12px;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .seg-btn + .seg-btn { border-left: 1px solid var(--border-hairline); }
+    .seg-btn[aria-pressed="true"] { background-color: var(--accent-subtle); color: var(--accent-text); }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 26px 22px;
+    }
+
+    .gallery-grid.list-view { grid-template-columns: 1fr; gap: 10px; }
+
+    .card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .list-view .card {
+      flex-direction: row;
+      align-items: center;
+      gap: 18px;
+      padding: 10px 14px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-card);
+    }
+
+    .card-media {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: var(--radius-card);
+      overflow: hidden;
+      background-color: #101216;
+      box-shadow: var(--shadow-card);
+      border: 2px solid transparent;
+      transition: border-color var(--t-fast);
+    }
+
+    .list-view .card-media { width: 170px; flex-shrink: 0; box-shadow: none; }
+
+    .card-select-btn {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    .card-web-frame {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1280px;
+      height: 720px;
+      border: 0;
+      pointer-events: none;
+      transform-origin: 0 0;
+      background-color: #090A0C;
+    }
+
+    .storage-box {
+      padding: 12px;
+      border-radius: var(--radius-control);
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .storage-path {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      word-break: break-all;
+      line-height: 1.4;
+    }
+
+    .storage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .storage-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-control);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      flex-wrap: wrap;
+    }
+
+    .storage-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .card-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .card:hover .card-media img, .card:focus-within .card-media img { transform: scale(1.04); }
+    .card.is-selected .card-media { border-color: var(--accent-text); }
+
+    .card-scrim-actions {
+      position: absolute;
+      inset: auto 0 0 0;
+      padding: 26px 12px 12px;
+      background: linear-gradient(0deg, rgba(10, 11, 14, 0.88) 0%, transparent 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      opacity: 0;
+      transition: opacity var(--t-fast);
+      pointer-events: none;
+    }
+
+    .card:hover .card-scrim-actions, .card:focus-within .card-scrim-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .card-action-btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(244, 242, 238, 0.35);
+      background-color: rgba(14, 15, 18, 0.82);
+      color: #F4F2EE;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .card-action-btn.primary {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-on);
+    }
+
+    .card-badge-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 3px 8px;
+      border-radius: var(--radius-tag);
+      background-color: rgba(14, 15, 18, 0.85);
+      color: #F4F2EE;
+      font-size: 11px;
+      font-weight: 650;
+      border: 1px solid rgba(103, 194, 141, 0.65);
+      pointer-events: none;
+    }
+
+    .card-fav-top {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 3px 8px;
+      border-radius: var(--radius-tag);
+      background-color: rgba(14, 15, 18, 0.85);
+      color: #EC8A5E;
+      font-size: 11px;
+      font-weight: 650;
+      border: 1px solid rgba(236, 138, 94, 0.55);
+      pointer-events: none;
+    }
+
+    .card-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; padding: 0 2px; }
+    .card-title { font-size: 14.5px; font-weight: 650; display: block; line-height: 1.25; }
+    .card-spec { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-top: 3px; display: block; }
+
+    .type-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--radius-tag);
+      background-color: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .sheet-backdrop { position: fixed; inset: 0; background-color: rgba(10, 11, 14, 0.55); z-index: 50; }
+    .sheet-backdrop[hidden], .detail-sheet[hidden], .modal-backdrop[hidden], .toast[hidden] { display: none; }
+
+    .detail-sheet {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      bottom: 12px;
+      width: min(390px, calc(100vw - 24px));
+      border-radius: var(--radius-sheet);
+      background-color: var(--bg-sheet);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--border-control);
+      box-shadow: var(--shadow-float);
+      z-index: 55;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sheet-head { padding: 16px 20px; border-bottom: 1px solid var(--border-hairline); display: flex; align-items: center; justify-content: space-between; }
+    .sheet-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+    .sheet-body { padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; flex: 1; }
+    .sheet-preview { width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background-color: #090A0C; border: 1px solid var(--border-hairline); }
+    .sheet-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 14px;
+      padding: 12px 0;
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .spec-k { font-size: 11.5px; color: var(--text-secondary); display: block; }
+    .spec-v { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .field-stack { display: flex; flex-direction: column; gap: 6px; }
+    .field-stack label { font-size: 12.5px; font-weight: 550; display: flex; justify-content: space-between; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .sheet-footer { padding: 16px 20px; border-top: 1px solid var(--border-hairline); display: flex; flex-direction: column; gap: 8px; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .page-head h1 { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
+    .page-sub { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; }
+
+    .desk-stage {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-hero);
+      padding: 40px 24px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-card);
+    }
+
+    .monitor-unit { display: flex; flex-direction: column; align-items: center; gap: 10px; background: transparent; border: 0; padding: 0; color: inherit; font-family: inherit; }
+    .monitor-bezel {
+      position: relative;
+      width: min(400px, 82vw);
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+      border: 5px solid #2C2F36;
+      overflow: hidden;
+      background-color: #090A0C;
+      box-shadow: var(--shadow-float);
+      transition: border-color var(--t-fast);
+    }
+    .monitor-unit.secondary .monitor-bezel { width: min(300px, 74vw); }
+    .monitor-unit[aria-pressed="true"] .monitor-bezel { border-color: var(--accent-text); }
+    .monitor-bezel img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .monitor-stand { width: 68px; height: 8px; border-radius: 4px; background-color: #4A4E57; }
+
+    .settings-wrap { max-width: 740px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+    .settings-section h2 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 15px 0; border-bottom: 1px solid var(--border-hairline); }
+    .setting-title { font-size: 14.5px; font-weight: 600; display: block; }
+    .setting-desc { font-size: 13px; color: var(--text-secondary); margin-top: 2px; display: block; }
+
+    .switch-btn {
+      min-width: 82px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .switch-btn[aria-checked="true"] { background-color: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+
+    .state-box {
+      padding: 44px 24px;
+      border: 1px dashed var(--border-control);
+      border-radius: var(--radius-hero);
+      background-color: var(--bg-surface);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .engine-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: var(--radius-control);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .engine-strip strong { color: var(--text-primary); }
+
+    .modal-backdrop { position: fixed; inset: 0; background-color: rgba(10, 11, 14, 0.72); display: grid; place-items: center; padding: 20px; z-index: 60; }
+    .modal-panel { width: 100%; max-width: 480px; background-color: var(--bg-surface); border: 1px solid var(--border-control); border-radius: var(--radius-sheet); box-shadow: var(--shadow-float); padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+    .error-banner { padding: 10px 12px; border-radius: var(--radius-control); background-color: var(--danger-subtle); border: 1px solid var(--danger-text); color: var(--danger-text); font-size: 13px; }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 11px 18px;
+      border-radius: var(--radius-control);
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--accent-text);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 550;
+      box-shadow: var(--shadow-float);
+      z-index: 70;
+    }
+
+    @media (max-width: 1080px) {
+      .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .search-wrap { display: none; }
+    }
+
+    @media (max-width: 720px) {
+      .topbar { height: auto; min-height: 58px; padding: 10px 14px; flex-wrap: wrap; gap: 10px; }
+      .nav-tab[aria-current="page"]::after { bottom: -2px; }
+      .hero-stage { aspect-ratio: 4 / 3; min-height: 290px; }
+      .gallery-grid { grid-template-columns: 1fr; }
+      .btn, .nav-tab, .chip-tab, .icon-btn, .seg-btn { min-height: 44px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-stage.is-playing .hero-img { animation: none !important; }
+      *, *::before, *::after { transition-duration: 0.001ms !important; }
+    }
+    body.reduce-motion .hero-stage.is-playing .hero-img { animation: none !important; }
+    body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { transition-duration: 0.001ms !important; }
+  </style>
+</head>
+<body>
+  <div class="ambient-layer" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <button type="button" class="brand" id="brandHomeBtn" aria-label="Rust-WPP, kembali ke Jelajahi">
+      <img src="/assets/logo.png" alt="" width="30" height="30" class="brand-logo">
+      <span>Rust-WPP</span>
+    </button>
+
+    <nav class="nav-tabs" aria-label="Navigasi utama">
+      <button type="button" class="nav-tab" data-nav="gallery" aria-current="page">Jelajahi</button>
+      <button type="button" class="nav-tab" data-nav="monitors">Monitor</button>
+      <button type="button" class="nav-tab" data-nav="settings">Pengaturan</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="search-wrap">
+        <label for="searchInput" class="sr-only">Cari wallpaper</label>
+        <input type="search" id="searchInput" class="field-input" placeholder="Cari judul atau tipe...">
+      </div>
+
+      <button type="button" class="icon-btn" id="themeBtn" aria-label="Ganti tema gelap atau terang" title="Ganti tema">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"></rect><path d="M12 4v16H4V4z" fill="currentColor" stroke="none"></path></svg>
+      </button>
+
+      <button type="button" class="btn btn-primary" id="pickFileBtn">Tambah file</button>
+    </div>
+  </header>
+
+  <main id="mainContent">
+    <div class="state-box" role="status">
+      <h3>Memuat layanan Rust-WPP...</h3>
+      <p>Membaca daftar monitor, GPU adapter, dan koleksi wallpaper lokal.</p>
+    </div>
+  </main>
+
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+  <aside class="detail-sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+    <div class="sheet-head">
+      <h2 id="sheetTitle">Atur wallpaper</h2>
+      <button type="button" class="icon-btn" id="closeSheetBtn" aria-label="Tutup panel detail">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+    <div class="sheet-footer" id="sheetFooter"></div>
+  </aside>
+
+  <div class="modal-backdrop" id="pathModal" role="dialog" aria-modal="true" aria-labelledby="pathModalTitle" hidden>
+    <div class="modal-panel">
+      <div class="sheet-head" style="padding:0; border:0;">
+        <h2 id="pathModalTitle" style="font-size:17px; margin:0;">Tambah dari path file atau URL web</h2>
+        <button type="button" class="icon-btn" id="closePathModalBtn" aria-label="Tutup dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
+        </button>
+      </div>
+      <form id="pathForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field-stack">
+          <label for="pathInput">Path lokal (video, .gif, .html, .zip, project.json, .wgsl, gambar) atau URL https://</label>
+          <input type="text" id="pathInput" class="field-input" placeholder="C:\Wallpapers\index.html atau https://..." required>
+        </div>
+        <div class="error-banner" id="pathError" role="alert" hidden></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-secondary" id="cancelPathBtn">Batal</button>
+          <button type="submit" class="btn btn-primary">Impor</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+    const ui = {
+      nav: 'gallery',
+      filter: 'all',
+      search: '',
+      sort: 'recent',
+      layout: 'grid',
+      selectedId: null,
+      selectedMonitor: null,
+      heroPaused: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      backend: null
+    };
+
+    const mainContent = document.getElementById('mainContent');
+    const detailSheet = document.getElementById('detailSheet');
+    const sheetBackdrop = document.getElementById('sheetBackdrop');
+    const pathModal = document.getElementById('pathModal');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    let lastFocus = null;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
+    }
+
+    function escHtml(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatBytes(bytes) {
+      const n = Number(bytes || 0);
+      if (n <= 0) return '0 KB';
+      if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+      if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+      return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    function typeLabel(t) {
+      if (t === 'video') return 'Video';
+      if (t === 'web') return 'Web';
+      if (t === 'image') return 'Gambar';
+      return 'Shader';
+    }
+
+    async function api(url, payload) {
+      const opts = payload !== undefined
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }
+        : { method: 'GET' };
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Permintaan gagal');
+      return data;
+    }
+
+    function webPreviewUrl(item) {
+      if (!item || item.type !== 'web') return null;
+      if (item.source_path && (item.source_path.startsWith('http://') || item.source_path.startsWith('https://'))) {
+        return item.source_path;
+      }
+      return `/web-preview/${encodeURIComponent(item.id)}/__entry__`;
+    }
+
+    function hasCustomWebThumb(item) {
+      return !!(item && item.thumb && item.thumb !== '/assets/orbital-eclipse.jpg');
+    }
+
+    function cardThumbUrl(thumb) {
+      if (thumb && thumb.startsWith('/assets/') && !thumb.startsWith('/assets/thumbs/')) {
+        return thumb.replace('/assets/', '/assets/thumbs/');
+      }
+      return thumb;
+    }
+
+    function renderCompactMedia(item) {
+      if (!item) return '';
+      if (item.type === 'web' && !hasCustomWebThumb(item)) {
+        return `<iframe class="card-web-frame" src="${escHtml(webPreviewUrl(item))}" title="${escHtml(item.title)}" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>`;
+      }
+      return `<img src="${escHtml(cardThumbUrl(item.thumb))}" alt="${escHtml(item.title)}" width="480" height="270" loading="lazy">`;
+    }
+
+    function scaleWebFrames() {
+      document.querySelectorAll('.card-web-frame').forEach(frame => {
+        const box = frame.parentElement;
+        if (!box) return;
+        const w = box.clientWidth;
+        if (w > 0) {
+          frame.style.transform = `scale(${w / 1280})`;
+        }
+      });
+    }
+
+    const capturedThumbIds = new Set();
+    function tryCaptureWebThumb(item, iframe) {
+      if (!item || item.type !== 'web' || hasCustomWebThumb(item) || capturedThumbIds.has(item.id)) return;
+      if (item.source_path && (item.source_path.startsWith('http://') || item.source_path.startsWith('https://'))) return;
+      capturedThumbIds.add(item.id);
+
+      const attemptCapture = () => {
+        try {
+          const doc = iframe.contentDocument;
+          const win = iframe.contentWindow;
+          if (!doc || !win) return;
+          const canvases = Array.from(doc.querySelectorAll('canvas'));
+          const targetCanvas = canvases.find(c => c.width >= 64 && c.height >= 64);
+
+          const uploadCanvas = (srcEl, sw, sh) => {
+            const out = document.createElement('canvas');
+            out.width = 480;
+            out.height = 270;
+            const ctx = out.getContext('2d');
+            if (!ctx) return false;
+            ctx.fillStyle = '#090A0C';
+            ctx.fillRect(0, 0, 480, 270);
+            ctx.drawImage(srcEl, 0, 0, sw, sh, 0, 0, 480, 270);
+            const sample = ctx.getImageData(0, 0, 480, 270).data;
+            let nonDark = 0;
+            for (let i = 0; i < sample.length; i += 400) {
+              if (sample[i] + sample[i + 1] + sample[i + 2] > 35) nonDark++;
+            }
+            if (nonDark < 8) return false;
+            const dataUrl = out.toDataURL('image/jpeg', 0.84);
+            api('/api/item/thumb', { id: item.id, data_url: dataUrl }).then(res => {
+              if (res && res.thumb && ui.backend) {
+                const target = ui.backend.config.items.find(i => i.id === item.id);
+                if (target) {
+                  target.thumb = res.thumb;
+                  lastStateSig = '';
+                  renderGallery();
+                }
+              }
+            }).catch(() => {});
+            return true;
+          };
+
+          if (targetCanvas) {
+            win.requestAnimationFrame(() => {
+              try {
+                uploadCanvas(targetCanvas, targetCanvas.width, targetCanvas.height);
+              } catch (_) {}
+            });
+            return;
+          }
+
+          const imgs = Array.from(doc.querySelectorAll('img')).filter(im => im.complete && im.naturalWidth >= 100);
+          if (imgs.length > 0) {
+            imgs.sort((a, b) => (b.naturalWidth * b.naturalHeight) - (a.naturalWidth * a.naturalHeight));
+            uploadCanvas(imgs[0], imgs[0].naturalWidth, imgs[0].naturalHeight);
+          }
+        } catch (_) {}
+      };
+
+      iframe.addEventListener('load', () => {
+        setTimeout(attemptCapture, 950);
+      }, { once: true });
+    }
+
+    let lastStateSig = '';
+    async function refreshState(force = true) {
+      try {
+        const next = await api('/api/state');
+        const sig = JSON.stringify(next);
+        if (!force && sig === lastStateSig) return;
+        lastStateSig = sig;
+        ui.backend = next;
+        const cfg = ui.backend.config;
+        document.documentElement.setAttribute('data-theme', cfg.settings.theme || 'dark');
+        document.body.classList.toggle('reduce-motion', !!cfg.settings.reduce_motion);
+        if (!ui.selectedId || !cfg.items.some(i => i.id === ui.selectedId)) {
+          const firstAssigned = Object.values(cfg.assignments)[0];
+          ui.selectedId = firstAssigned || (cfg.items[0] ? cfg.items[0].id : null);
+        }
+        if (!ui.selectedMonitor && ui.backend.monitors.length > 0) {
+          ui.selectedMonitor = ui.backend.monitors[0].id;
+        }
+        renderCurrent();
+      } catch (err) {
+        mainContent.innerHTML = `
+          <div class="state-box" role="alert">
+            <h3>Gagal terhubung ke layanan Rust-WPP</h3>
+            <p>${escHtml(err.message)}</p>
+            <button type="button" class="btn btn-secondary" id="retryConnectBtn">Coba lagi</button>
+          </div>
+        `;
+        const retryBtn = document.getElementById('retryConnectBtn');
+        if (retryBtn) retryBtn.addEventListener('click', () => refreshState(true));
+      }
+    }
+
+    function applyAmbient(item) {
+      if (!item) return;
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const root = document.documentElement.style;
+      if (isLight) {
+        root.setProperty('--ambient-a', 'rgba(204, 106, 52, 0.09)');
+        root.setProperty('--ambient-b', 'rgba(70, 96, 130, 0.07)');
+      } else {
+        root.setProperty('--ambient-a', item.ambient_a || 'rgba(216, 108, 62, 0.24)');
+        root.setProperty('--ambient-b', item.ambient_b || 'rgba(42, 58, 84, 0.22)');
+      }
+    }
+
+    function getFilteredItems() {
+      let list = ui.backend.config.items.slice();
+      if (ui.filter === 'favorites') list = list.filter(i => i.fav);
+      else if (ui.filter !== 'all') list = list.filter(i => i.type === ui.filter);
+      const q = ui.search.trim().toLowerCase();
+      if (q) {
+        list = list.filter(i =>
+          i.title.toLowerCase().includes(q) ||
+          i.type.toLowerCase().includes(q) ||
+          i.desc.toLowerCase().includes(q)
+        );
+      }
+      if (ui.sort === 'name') list.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+      else if (ui.sort === 'res') list.sort((a, b) => b.res_rank - a.res_rank || b.added_order - a.added_order);
+      else list.sort((a, b) => b.added_order - a.added_order);
+      return list;
+    }
+
+    function assignedMonitorsFor(itemId) {
+      const cfg = ui.backend.config;
+      const mons = ui.backend.monitors;
+      if (cfg.monitor_mode === 'span' || cfg.monitor_mode === 'clone') {
+        const primary = mons[0];
+        if (primary && cfg.assignments[primary.id] === itemId) {
+          return cfg.monitor_mode === 'span' ? 'Span' : 'Semua layar';
+        }
+        return '';
+      }
+      const names = [];
+      mons.forEach((m, idx) => {
+        if (cfg.assignments[m.id] === itemId) names.push('M' + (idx + 1));
+      });
+      return names.join(', ');
+    }
+
+    function renderGallery() {
+      const cfg = ui.backend.config;
+      const mons = ui.backend.monitors;
+      const primaryId = mons[0] ? mons[0].id : 'mon-1';
+      const hero = cfg.items.find(i => i.id === ui.selectedId) || cfg.items[0];
+      applyAmbient(hero);
+      const list = getFilteredItems();
+      const heroBadge = hero ? assignedMonitorsFor(hero.id) : '';
+      const paused = ui.backend.global_paused || ui.backend.auto_paused;
+
+      const heroMediaHtml = hero
+        ? (hero.type === 'web'
+            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="${escHtml(webPreviewUrl(hero))}" title="${escHtml(hero.title)}" sandbox="allow-scripts allow-same-origin"></iframe>`
+            : `<img class="hero-img" src="${escHtml(hero.thumb)}" alt="${escHtml(hero.title)}" width="1600" height="900" fetchpriority="high">`)
+        : '';
+
+      const heroHtml = hero ? `
+        <section class="hero-stage ${(ui.heroPaused || paused) ? '' : 'is-playing'}" aria-label="Sorotan wallpaper terpilih">
+          ${heroMediaHtml}
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-content">
+            <span class="hero-status">
+              <span class="status-dot ${heroBadge && !paused ? '' : 'paused'}" aria-hidden="true"></span>
+              ${escHtml(paused ? (ui.backend.pause_reason || 'Dijeda manual') : heroBadge ? ('Aktif di ' + heroBadge) : 'Pratinjau terpilih')}
+            </span>
+            <h1 class="hero-title">${escHtml(hero.title)}</h1>
+            <p class="hero-desc">${escHtml(hero.desc)}</p>
+            <div class="hero-specs">
+              <span>${typeLabel(hero.type)}</span>
+              <span>${escHtml(hero.res)}</span>
+              <span>${hero.fps} FPS</span>
+              <span>${escHtml(hero.ratio)}</span>
+            </div>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary" id="heroApplyBtn">
+                ${escHtml(heroBadge ? 'Terapkan ulang ke ' + (mons[0] ? mons[0].label : 'Monitor 1') : 'Terapkan ke Desktop')}
+              </button>
+              <button type="button" class="btn btn-hero-ghost" id="heroDetailBtn">Atur & detail</button>
+              <button type="button" class="btn btn-hero-ghost" id="heroPauseBtn" aria-pressed="${ui.backend.global_paused}">
+                ${ui.backend.global_paused ? 'Putar desktop' : 'Jeda desktop'}
+              </button>
+              ${Object.keys(cfg.assignments).length > 0 ? `<button type="button" class="btn btn-hero-ghost" id="stopAllBtn">Hentikan</button>` : ''}
+            </div>
+          </div>
+        </section>
+      ` : '';
+
+      const tabs = [
+        ['all', `Semua (${cfg.items.length})`],
+        ['favorites', `Favorit (${cfg.items.filter(i => i.fav).length})`],
+        ['shader', 'Shader'],
+        ['video', 'Video'],
+        ['web', 'Web'],
+        ['image', 'Gambar']
+      ];
+
+      const gridHtml = list.length === 0 ? `
+        <div class="state-box" role="status">
+          <h3>Tidak ada wallpaper di tampilan ini</h3>
+          <p>Ubah filter pencarian atau tambahkan file lokal (.mp4, .webm, .mkv, .html, .wgsl, .jpg, .png).</p>
+          <button type="button" class="btn btn-secondary" id="emptyResetBtn">${ui.filter !== 'all' || ui.search ? 'Tampilkan semua' : 'Tambah file'}</button>
+        </div>
+      ` : `
+        <section aria-label="Galeri wallpaper">
+          <div class="gallery-grid ${ui.layout === 'list' ? 'list-view' : ''}">
+            ${list.map(item => {
+              const badge = assignedMonitorsFor(item.id);
+              return `
+                <article class="card ${ui.selectedId === item.id ? 'is-selected' : ''}">
+                  <div class="card-media">
+                    <button type="button" class="card-select-btn" data-select="${escHtml(item.id)}" aria-label="Pilih ${escHtml(item.title)}">
+                      ${renderCompactMedia(item)}
+                    </button>
+                    ${badge ? `<span class="card-badge-top">${escHtml(badge)}</span>` : ''}
+                    ${item.fav ? `<span class="card-fav-top">Favorit</span>` : ''}
+                    <div class="card-scrim-actions">
+                      <button type="button" class="card-action-btn primary" data-quick-apply="${escHtml(item.id)}">Terapkan</button>
+                      <button type="button" class="card-action-btn" data-open-detail="${escHtml(item.id)}">Detail</button>
+                    </div>
+                  </div>
+                  <div class="card-meta">
+                    <div>
+                      <span class="card-title">${escHtml(item.title)}</span>
+                      <span class="card-spec">${escHtml(item.res)} / ${item.fps} FPS</span>
+                    </div>
+                    <span class="type-tag">${typeLabel(item.type)}</span>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+
+      mainContent.innerHTML = `
+        ${ui.backend.last_error ? `<div class="error-banner" role="alert">${escHtml(ui.backend.last_error)}</div>` : ''}
+        ${heroHtml}
+        <section class="engine-strip" aria-label="Status mesin render">
+          <span>GPU: <strong>${escHtml(ui.backend.gpu_adapter)}</strong></span>
+          <span>Video libmpv: <strong>${ui.backend.mpv_available ? 'Aktif' : 'Tidak ditemukan'}</strong></span>
+          <span>Layar: <strong>${mons.length} monitor</strong></span>
+          <span>Penyimpanan: <strong>${formatBytes(ui.backend.total_storage_bytes)}</strong></span>
+          <button type="button" class="btn btn-secondary" id="openPathModalBtn" style="min-height:30px; padding:0 10px; font-size:12px;">Impor lewat path</button>
+        </section>
+        <section class="filter-bar" aria-label="Filter dan pengurutan">
+          <div class="filter-tabs" role="group" aria-label="Kategori">
+            ${tabs.map(([k, lbl]) => `<button type="button" class="chip-tab" data-filter="${k}" aria-pressed="${ui.filter === k}">${lbl}</button>`).join('')}
+          </div>
+          <div class="filter-controls">
+            <label for="sortSelect">Urutkan</label>
+            <select id="sortSelect" class="field-select">
+              <option value="recent" ${ui.sort === 'recent' ? 'selected' : ''}>Terbaru</option>
+              <option value="name" ${ui.sort === 'name' ? 'selected' : ''}>Nama A-Z</option>
+              <option value="res" ${ui.sort === 'res' ? 'selected' : ''}>Resolusi</option>
+            </select>
+            <div class="segmented" role="group" aria-label="Mode tampilan">
+              <button type="button" class="seg-btn" id="gridBtn" aria-pressed="${ui.layout === 'grid'}">Grid</button>
+              <button type="button" class="seg-btn" id="listBtn" aria-pressed="${ui.layout === 'list'}">Daftar</button>
+            </div>
+          </div>
+        </section>
+        ${gridHtml}
+      `;
+
+      if (hero) {
+        document.getElementById('heroApplyBtn').addEventListener('click', async () => {
+          await api('/api/apply', { item_id: hero.id, target: primaryId });
+          await refreshState();
+          showToast(`${hero.title} diterapkan ke desktop.`);
+        });
+        document.getElementById('heroDetailBtn').addEventListener('click', (e) => openDetailSheet(hero.id, e.currentTarget));
+        document.getElementById('heroPauseBtn').addEventListener('click', async () => {
+          await api('/api/pause', {});
+          await refreshState();
+        });
+        const stopBtn = document.getElementById('stopAllBtn');
+        if (stopBtn) {
+          stopBtn.addEventListener('click', async () => {
+            await api('/api/stop-all', {});
+            await refreshState();
+            showToast('Wallpaper desktop dihentikan.');
+          });
+        }
+      }
+
+      document.getElementById('openPathModalBtn').addEventListener('click', (e) => openPathModal(e.currentTarget));
+
+      mainContent.querySelectorAll('[data-filter]').forEach(btn => {
+        btn.addEventListener('click', () => { ui.filter = btn.dataset.filter; renderGallery(); });
+      });
+
+      document.getElementById('sortSelect').addEventListener('change', (e) => { ui.sort = e.target.value; renderGallery(); });
+      document.getElementById('gridBtn').addEventListener('click', () => { ui.layout = 'grid'; renderGallery(); });
+      document.getElementById('listBtn').addEventListener('click', () => { ui.layout = 'list'; renderGallery(); });
+
+      const emptyReset = document.getElementById('emptyResetBtn');
+      if (emptyReset) {
+        emptyReset.addEventListener('click', () => {
+          if (ui.filter !== 'all' || ui.search) {
+            ui.filter = 'all';
+            ui.search = '';
+            document.getElementById('searchInput').value = '';
+            renderGallery();
+          } else {
+            pickLocalFile();
+          }
+        });
+      }
+
+      mainContent.querySelectorAll('[data-select]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ui.selectedId = btn.dataset.select;
+          renderGallery();
+          window.scrollTo({ top: 0, behavior: cfg.settings.reduce_motion ? 'auto' : 'smooth' });
+        });
+      });
+
+      mainContent.querySelectorAll('[data-quick-apply]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.quickApply;
+          ui.selectedId = id;
+          await api('/api/apply', { item_id: id, target: primaryId });
+          await refreshState();
+          const it = ui.backend.config.items.find(i => i.id === id);
+          showToast(`${it ? it.title : 'Wallpaper'} diterapkan ke desktop.`);
+        });
+      });
+
+      mainContent.querySelectorAll('[data-open-detail]').forEach(btn => {
+        btn.addEventListener('click', (e) => openDetailSheet(btn.dataset.openDetail, e.currentTarget));
+      });
+
+      scaleWebFrames();
+      const heroFrame = document.getElementById('heroWebFrame');
+      if (hero && heroFrame) {
+        tryCaptureWebThumb(hero, heroFrame);
+      }
+    }
+
+    function renderMonitors() {
+      const cfg = ui.backend.config;
+      const mons = ui.backend.monitors;
+      const selMon = mons.find(m => m.id === ui.selectedMonitor) || mons[0];
+      const primaryId = mons[0] ? mons[0].id : 'mon-1';
+      const curAssignedId = selMon
+        ? (cfg.monitor_mode === 'clone' || cfg.monitor_mode === 'span' ? cfg.assignments[primaryId] : cfg.assignments[selMon.id])
+        : null;
+
+      mainContent.innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>Monitor</h1>
+            <p class="page-sub">Susunan nyata monitor Windows kamu dan wallpaper yang terpasang di tiap layar.</p>
+          </div>
+          <div class="segmented" role="group" aria-label="Mode tampilan multi-monitor">
+            <button type="button" class="seg-btn" data-mode="per-monitor" aria-pressed="${cfg.monitor_mode === 'per-monitor'}">Per-Monitor</button>
+            <button type="button" class="seg-btn" data-mode="clone" aria-pressed="${cfg.monitor_mode === 'clone'}">Clone</button>
+            <button type="button" class="seg-btn" data-mode="span" aria-pressed="${cfg.monitor_mode === 'span'}">Span</button>
+          </div>
+        </div>
+
+        <section class="desk-stage" aria-label="Diagram monitor terhubung">
+          ${mons.map(m => {
+            const assignedId = cfg.monitor_mode === 'clone' || cfg.monitor_mode === 'span'
+              ? cfg.assignments[primaryId]
+              : cfg.assignments[m.id];
+            const item = cfg.items.find(i => i.id === assignedId);
+            return `
+              <button type="button" class="monitor-unit ${m.is_primary ? '' : 'secondary'}" data-mon="${escHtml(m.id)}" aria-pressed="${selMon && selMon.id === m.id}">
+                <span class="monitor-bezel">
+                  ${item ? renderCompactMedia(item) : ''}
+                </span>
+                <span class="monitor-stand" aria-hidden="true"></span>
+                <strong style="font-size:14.5px;">${escHtml(m.label)}</strong>
+                <span class="card-spec">${m.width}x${m.height} / ${escHtml(item ? item.title : 'Wallpaper bawaan Windows')}</span>
+              </button>
+            `;
+          }).join('')}
+        </section>
+
+        ${selMon ? `
+          <section class="settings-wrap" style="margin:0; max-width:none;">
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">Wallpaper aktif untuk ${selMon.label}</span>
+                <span class="setting-desc">Perangkat ${selMon.device_name} (${selMon.width}x${selMon.height}).</span>
+              </div>
+              <label for="monWpSelect" class="sr-only">Pilih wallpaper</label>
+              <select id="monWpSelect" class="field-select">
+                <option value="">Tidak ada (Desktop bawaan)</option>
+                ${cfg.items.map(i => `<option value="${i.id}" ${curAssignedId === i.id ? 'selected' : ''}>${i.title}</option>`).join('')}
+              </select>
+            </div>
+          </section>
+        ` : ''}
+      `;
+
+      mainContent.querySelectorAll('[data-mode]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await api('/api/monitors/mode', { mode: btn.dataset.mode });
+          await refreshState();
+          showToast(`Mode multi-monitor diubah ke ${btn.dataset.mode}.`);
+        });
+      });
+
+      mainContent.querySelectorAll('[data-mon]').forEach(btn => {
+        btn.addEventListener('click', () => { ui.selectedMonitor = btn.dataset.mon; renderMonitors(); });
+      });
+
+      const sel = document.getElementById('monWpSelect');
+      if (sel && selMon) {
+        sel.addEventListener('change', async (e) => {
+          if (!e.target.value) {
+            await api('/api/stop-all', {});
+          } else {
+            const target = (cfg.monitor_mode === 'clone' || cfg.monitor_mode === 'span') ? primaryId : selMon.id;
+            await api('/api/apply', { item_id: e.target.value, target });
+          }
+          await refreshState();
+          showToast('Wallpaper monitor diperbarui.');
+        });
+      }
+      scaleWebFrames();
+    }
+
+    function renderSettings() {
+      const s = ui.backend.config.settings;
+      const uploadedItems = ui.backend.config.items.filter(i => !i.builtin);
+      const bytesMap = ui.backend.item_storage_bytes || {};
+      const row = (k, title, desc) => `
+        <div class="setting-row">
+          <div>
+            <span class="setting-title">${title}</span>
+            <span class="setting-desc">${desc}</span>
+          </div>
+          <button type="button" class="switch-btn" role="switch" data-setting="${k}" aria-checked="${s[k]}" aria-label="${title}">
+            ${s[k] ? 'Aktif' : 'Mati'}
+          </button>
+        </div>
+      `;
+
+      mainContent.innerHTML = `
+        <div class="settings-wrap">
+          <div class="page-head">
+            <div>
+              <h1>Pengaturan</h1>
+              <p class="page-sub">Disimpan permanen ke %APPDATA%\\Rust-WPP\\config.json dan langsung aktif.</p>
+            </div>
+          </div>
+
+          <section class="settings-section" aria-label="Penyimpanan lokal aplikasi">
+            <h2>Penyimpanan aplikasi</h2>
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">Folder penyimpanan wallpaper (${formatBytes(ui.backend.total_storage_bytes)})</span>
+                <span class="setting-desc">${escHtml(ui.backend.storage_dir || '')}</span>
+              </div>
+              <button type="button" class="btn btn-secondary" id="openStorageDirBtn">Buka folder</button>
+            </div>
+            ${uploadedItems.length === 0 ? `
+              <p class="setting-desc" style="margin-top:10px;">Belum ada wallpaper unggahan tersimpan di folder aplikasi.</p>
+            ` : `
+              <div class="storage-list">
+                ${uploadedItems.map(it => {
+                  const sz = bytesMap[it.id] || 0;
+                  const managed = !!it.managed_dir;
+                  return `
+                    <div class="storage-item">
+                      <div>
+                        <span class="setting-title" style="font-size:13.5px;">${escHtml(it.title)}</span>
+                        <span class="setting-desc">${typeLabel(it.type)} / ${managed ? ('Tersimpan di aplikasi: ' + formatBytes(sz)) : 'Masih di folder luar (belum disalin)'}</span>
+                      </div>
+                      <div class="storage-item-actions">
+                        ${!managed ? `<button type="button" class="btn btn-secondary" style="min-height:30px;padding:0 10px;font-size:12px;" data-migrate-item="${escHtml(it.id)}">Salin ke aplikasi</button>` : ''}
+                        <button type="button" class="btn btn-secondary" style="min-height:30px;padding:0 10px;font-size:12px;" data-reveal-item="${escHtml(it.id)}">Lihat file</button>
+                        <button type="button" class="btn btn-danger" style="min-height:30px;padding:0 10px;font-size:12px;" data-perm-del="${escHtml(it.id)}">Hapus permanen</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </section>
+
+          <section class="settings-section" aria-label="Performa">
+            <h2>Performa</h2>
+            ${row('igpu_first', 'Prioritaskan iGPU (Hemat daya)', 'Memilih adapter LowPower di wgpu agar GPU diskrit laptop tetap tidur.')}
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">Batas frame rate shader</span>
+                <span class="setting-desc">Membatasi FPS render shader GPU untuk menghemat daya.</span>
+              </div>
+              <label for="fpsSelect" class="sr-only">Batas frame rate</label>
+              <select id="fpsSelect" class="field-select">
+                <option value="30" ${s.fps_limit === 30 ? 'selected' : ''}>30 FPS</option>
+                <option value="60" ${s.fps_limit === 60 ? 'selected' : ''}>60 FPS</option>
+                <option value="120" ${s.fps_limit === 120 ? 'selected' : ''}>120 FPS</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="settings-section" aria-label="Jeda otomatis">
+            <h2>Jeda otomatis</h2>
+            ${row('pause_fullscreen', 'Saat aplikasi fullscreen aktif', 'Menghentikan render ketika game atau video layar penuh berjalan.')}
+            ${row('pause_maximized', 'Saat jendela maximized', 'Menjeda wallpaper saat ada aplikasi kerja dalam mode layar penuh jendela.')}
+            ${row('pause_battery', 'Saat mode baterai', 'Otomatis menjeda wallpaper ketika charger laptop dilepas.')}
+            ${row('pause_locked', 'Saat layar terkunci', 'Berhenti merender ketika sesi Windows dikunci.')}
+          </section>
+
+          <section class="settings-section" aria-label="Sistem dan tampilan">
+            <h2>Sistem & tampilan</h2>
+            ${row('run_startup', 'Jalankan saat Windows mulai', 'Menambahkan Rust-WPP ke startup Windows dalam mode minimized ke tray.')}
+            ${row('close_to_tray', 'Tutup ke system tray', 'Menghancurkan proses WebView2 saat jendela ditutup sambil menjaga wallpaper tetap hidup.')}
+            ${row('reduce_motion', 'Kurangi animasi antarmuka', 'Menonaktifkan gerak lambat hero dan transisi antarmuka.')}
+          </section>
+        </div>
+      `;
+
+      document.getElementById('openStorageDirBtn').addEventListener('click', async () => {
+        await api('/api/storage/open', {});
+      });
+
+      mainContent.querySelectorAll('[data-reveal-item]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await api('/api/item/reveal', { id: btn.dataset.revealItem });
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+      });
+
+      mainContent.querySelectorAll('[data-migrate-item]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = 'Menyalin...';
+          try {
+            const res = await api('/api/item/migrate', { id: btn.dataset.migrateItem });
+            await refreshState();
+            showToast(`Disalin ke folder aplikasi (${formatBytes(res.bytes)}). Aman hapus file unduhan.`);
+          } catch (err) {
+            showToast(err.message);
+            await refreshState();
+          }
+        });
+      });
+
+      mainContent.querySelectorAll('[data-perm-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (btn.dataset.armed !== '1') {
+            btn.dataset.armed = '1';
+            btn.textContent = 'Konfirmasi hapus?';
+            setTimeout(() => {
+              if (btn.isConnected && btn.dataset.armed === '1') {
+                btn.dataset.armed = '0';
+                btn.textContent = 'Hapus permanen';
+              }
+            }, 4000);
+            return;
+          }
+          try {
+            const res = await api('/api/item/delete', { id: btn.dataset.permDel });
+            await refreshState();
+            const freed = res.freed_bytes ? ` (${formatBytes(res.freed_bytes)} dibebaskan)` : '';
+            showToast(`Wallpaper dihapus permanen${freed}.`);
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+      });
+
+      mainContent.querySelectorAll('[data-setting]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const next = Object.assign({}, ui.backend.config.settings);
+          next[btn.dataset.setting] = !next[btn.dataset.setting];
+          await api('/api/settings', next);
+          await refreshState();
+          showToast('Pengaturan disimpan.');
+        });
+      });
+
+      document.getElementById('fpsSelect').addEventListener('change', async (e) => {
+        const next = Object.assign({}, ui.backend.config.settings, { fps_limit: Number(e.target.value) });
+        await api('/api/settings', next);
+        await refreshState();
+        showToast(`Batas frame rate diatur ke ${e.target.value} FPS.`);
+      });
+    }
+
+    function openDetailSheet(id, trigger) {
+      const cfg = ui.backend.config;
+      const mons = ui.backend.monitors;
+      const item = cfg.items.find(i => i.id === id);
+      if (!item) return;
+      ui.selectedId = id;
+      lastFocus = trigger || document.activeElement;
+
+      const bytesMap = ui.backend.item_storage_bytes || {};
+      const storedBytes = bytesMap[item.id] || 0;
+      const isManaged = !!item.managed_dir;
+
+      const sheetPreviewHtml = item.type === 'web'
+        ? `<iframe src="${escHtml(webPreviewUrl(item))}" title="${escHtml(item.title)}" style="width:100%;height:100%;border:0;pointer-events:none;" sandbox="allow-scripts allow-same-origin"></iframe>`
+        : `<img src="${escHtml(item.thumb)}" alt="${escHtml(item.title)}">`;
+
+      const storageHtml = `
+        <div class="storage-box">
+          <span class="spec-k">${item.builtin ? 'File bawaan di folder aplikasi' : isManaged ? 'Tersimpan di folder aplikasi (aman hapus file unduhan)' : 'Tautan file eksternal (belum disalin ke aplikasi)'}</span>
+          <span class="storage-path">${escHtml(item.managed_dir || item.source_path)}</span>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span class="spec-v">${item.builtin ? 'Bawaan' : isManaged ? formatBytes(storedBytes) : 'Eksternal'}</span>
+            <div style="display:flex; gap:6px;">
+              ${!item.builtin && !isManaged ? `<button type="button" class="btn btn-secondary" id="sheetMigrateBtn" style="min-height:30px;padding:0 10px;font-size:12px;">Salin ke aplikasi</button>` : ''}
+              <button type="button" class="btn btn-secondary" id="sheetRevealBtn" style="min-height:30px;padding:0 10px;font-size:12px;">Lihat file</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('sheetTitle').textContent = item.title;
+      document.getElementById('sheetBody').innerHTML = `
+        <div class="sheet-preview">${sheetPreviewHtml}</div>
+        <p class="page-sub" style="margin:0;">${escHtml(item.desc)}</p>
+        <div class="spec-grid">
+          <div><span class="spec-k">Tipe</span><span class="spec-v">${typeLabel(item.type)}</span></div>
+          <div><span class="spec-k">Resolusi</span><span class="spec-v">${escHtml(item.res)}</span></div>
+          <div><span class="spec-k">Frame rate</span><span class="spec-v">${item.fps} FPS</span></div>
+          <div><span class="spec-k">Rasio</span><span class="spec-v">${escHtml(item.ratio)}</span></div>
+        </div>
+        ${storageHtml}
+        <div class="field-stack">
+          <label for="sheetTarget">Target monitor</label>
+          <select id="sheetTarget" class="field-select">
+            ${mons.map(m => `<option value="${escHtml(m.id)}">${escHtml(m.label)} (${m.width}x${m.height})</option>`).join('')}
+            <option value="all">Semua monitor</option>
+          </select>
+        </div>
+        <div class="field-stack">
+          <label for="sheetFit">Mode tampilan</label>
+          <select id="sheetFit" class="field-select">
+            <option value="cover" ${item.fit === 'cover' ? 'selected' : ''}>Cover (penuh layar)</option>
+            <option value="contain" ${item.fit === 'contain' ? 'selected' : ''}>Contain (sesuai rasio)</option>
+            <option value="stretch" ${item.fit === 'stretch' ? 'selected' : ''}>Stretch (regangkan)</option>
+          </select>
+        </div>
+        <div class="field-stack">
+          <label for="sheetSpeed">Kecepatan <span class="spec-v" id="sheetSpeedVal">${Number(item.speed).toFixed(2)}x</span></label>
+          <input type="range" id="sheetSpeed" min="0.25" max="2" step="0.25" value="${item.speed}">
+        </div>
+        <div class="field-stack">
+          <label for="sheetVol">Volume audio <span class="spec-v" id="sheetVolVal">${item.type === 'video' ? item.volume + '%' : 'N/A'}</span></label>
+          <input type="range" id="sheetVol" min="0" max="100" step="5" value="${item.volume}" ${item.type !== 'video' ? 'disabled' : ''}>
+        </div>
+      `;
+
+      document.getElementById('sheetFooter').innerHTML = `
+        <button type="button" class="btn btn-primary" id="sheetApplyBtn">Terapkan ke Desktop</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" id="sheetFavBtn" aria-pressed="${item.fav}">${item.fav ? 'Hapus favorit' : 'Favoritkan'}</button>
+          <button type="button" class="btn btn-danger" id="sheetDelBtn">${item.builtin ? 'Sembunyikan' : 'Hapus permanen'}</button>
+        </div>
+      `;
+
+      const revealBtn = document.getElementById('sheetRevealBtn');
+      if (revealBtn) {
+        revealBtn.addEventListener('click', async () => {
+          try {
+            await api('/api/item/reveal', { id: item.id });
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+      }
+
+      const migrateBtn = document.getElementById('sheetMigrateBtn');
+      if (migrateBtn) {
+        migrateBtn.addEventListener('click', async () => {
+          migrateBtn.disabled = true;
+          migrateBtn.textContent = 'Menyalin...';
+          try {
+            const res = await api('/api/item/migrate', { id: item.id });
+            await refreshState();
+            openDetailSheet(item.id, lastFocus);
+            showToast(`Tersimpan di aplikasi (${formatBytes(res.bytes)}). Aman hapus file unduhan.`);
+          } catch (err) {
+            showToast(err.message);
+            migrateBtn.disabled = false;
+            migrateBtn.textContent = 'Salin ke aplikasi';
+          }
+        });
+      }
+
+      document.getElementById('sheetFit').addEventListener('change', async (e) => {
+        await api('/api/item/update', { id: item.id, fit: e.target.value });
+        await refreshState();
+      });
+      document.getElementById('sheetSpeed').addEventListener('input', (e) => {
+        document.getElementById('sheetSpeedVal').textContent = Number(e.target.value).toFixed(2) + 'x';
+      });
+      document.getElementById('sheetSpeed').addEventListener('change', async (e) => {
+        await api('/api/item/update', { id: item.id, speed: Number(e.target.value) });
+        await refreshState();
+      });
+      const vol = document.getElementById('sheetVol');
+      if (vol && !vol.disabled) {
+        vol.addEventListener('input', (e) => {
+          document.getElementById('sheetVolVal').textContent = e.target.value + '%';
+        });
+        vol.addEventListener('change', async (e) => {
+          await api('/api/item/update', { id: item.id, volume: Number(e.target.value) });
+          await refreshState();
+        });
+      }
+      document.getElementById('sheetApplyBtn').addEventListener('click', async () => {
+        const target = document.getElementById('sheetTarget').value;
+        await api('/api/apply', { item_id: item.id, target });
+        closeDetailSheet();
+        await refreshState();
+        showToast(`${item.title} diterapkan ke desktop.`);
+      });
+      document.getElementById('sheetFavBtn').addEventListener('click', async () => {
+        await api('/api/item/update', { id: item.id, fav: !item.fav });
+        await refreshState();
+        openDetailSheet(item.id, lastFocus);
+      });
+      const delBtn = document.getElementById('sheetDelBtn');
+      delBtn.addEventListener('click', async () => {
+        if (!item.builtin && delBtn.dataset.armed !== '1') {
+          delBtn.dataset.armed = '1';
+          delBtn.textContent = 'Klik lagi: hapus permanen';
+          setTimeout(() => {
+            if (delBtn.isConnected && delBtn.dataset.armed === '1') {
+              delBtn.dataset.armed = '0';
+              delBtn.textContent = 'Hapus permanen';
+            }
+          }, 4000);
+          return;
+        }
+        const res = await api('/api/item/delete', { id: item.id });
+        closeDetailSheet();
+        await refreshState();
+        const freed = res.freed_bytes ? ` (${formatBytes(res.freed_bytes)} dibebaskan)` : '';
+        showToast(`${item.title} dihapus permanen${freed}.`);
+      });
+
+      sheetBackdrop.hidden = false;
+      detailSheet.hidden = false;
+      document.getElementById('closeSheetBtn').focus();
+    }
+
+    function closeDetailSheet() {
+      sheetBackdrop.hidden = true;
+      detailSheet.hidden = true;
+      // Destroy any mounted preview iframe immediately so closing Detail frees its WebGL/RAM.
+      document.getElementById('sheetBody').innerHTML = '';
+      document.getElementById('sheetFooter').innerHTML = '';
+      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    }
+
+    function openPathModal(trigger) {
+      lastFocus = trigger || document.activeElement;
+      document.getElementById('pathError').hidden = true;
+      document.getElementById('pathInput').value = '';
+      pathModal.hidden = false;
+      document.getElementById('pathInput').focus();
+    }
+
+    function closePathModal() {
+      pathModal.hidden = true;
+      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    }
+
+    async function pickLocalFile() {
+      try {
+        const res = await api('/api/import/pick', {});
+        if (res.cancelled) return;
+        ui.selectedId = res.id;
+        ui.nav = 'gallery';
+        await refreshState();
+        showToast(`${res.title} ditambahkan ke koleksi.`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    function renderCurrent() {
+      if (!ui.backend) return;
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        if (btn.dataset.nav === ui.nav) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+      });
+      if (ui.nav === 'monitors') renderMonitors();
+      else if (ui.nav === 'settings') renderSettings();
+      else renderGallery();
+    }
+
+    document.getElementById('brandHomeBtn').addEventListener('click', () => { ui.nav = 'gallery'; renderCurrent(); });
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => { ui.nav = btn.dataset.nav; renderCurrent(); });
+    });
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      ui.search = e.target.value;
+      if (ui.nav !== 'gallery') ui.nav = 'gallery';
+      renderCurrent();
+    });
+    document.getElementById('themeBtn').addEventListener('click', async () => {
+      if (!ui.backend) return;
+      const nextTheme = ui.backend.config.settings.theme === 'dark' ? 'light' : 'dark';
+      const next = Object.assign({}, ui.backend.config.settings, { theme: nextTheme });
+      await api('/api/settings', next);
+      await refreshState();
+    });
+    document.getElementById('pickFileBtn').addEventListener('click', pickLocalFile);
+    document.getElementById('closeSheetBtn').addEventListener('click', closeDetailSheet);
+    sheetBackdrop.addEventListener('click', closeDetailSheet);
+    document.getElementById('closePathModalBtn').addEventListener('click', closePathModal);
+    document.getElementById('cancelPathBtn').addEventListener('click', closePathModal);
+    pathModal.addEventListener('click', (e) => { if (e.target === pathModal) closePathModal(); });
+
+    document.getElementById('pathForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('pathError');
+      errEl.hidden = true;
+      try {
+        const res = await api('/api/import/path', { path: document.getElementById('pathInput').value });
+        ui.selectedId = res.id;
+        ui.nav = 'gallery';
+        closePathModal();
+        await refreshState();
+        showToast(`${res.title} ditambahkan ke koleksi.`);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.hidden = false;
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!pathModal.hidden) closePathModal();
+        else if (!detailSheet.hidden) closeDetailSheet();
+      }
+    });
+
+    refreshState(true);
+    window.addEventListener('resize', scaleWebFrames);
+    window.addEventListener('focus', () => {
+      if (detailSheet.hidden && pathModal.hidden) refreshState(false);
+    });
+  </script>
+</body>
+</html>

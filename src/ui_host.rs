@@ -1,0 +1,391 @@
+use crate::desktop::trim_webview_children_working_sets;
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
+    RawWindowHandle, Win32WindowHandle, WindowHandle, WindowsDisplayHandle,
+};
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::mem::size_of;
+use std::num::NonZeroIsize;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+use windows::core::PCWSTR;
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+};
+use windows::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject, HBRUSH};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateIconFromResourceEx, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow,
+    GetClientRect, GetWindowLongPtrW, IsIconic, LoadCursorW, LoadIconW, RegisterClassW,
+    SendMessageW, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, UnregisterClassW,
+    CW_USEDEFAULT, GWLP_USERDATA, HICON, HMENU, ICON_BIG, ICON_SMALL, IDC_ARROW, IDI_APPLICATION,
+    LR_DEFAULTCOLOR, MINMAXINFO, SIZE_MINIMIZED, SW_RESTORE, SW_SHOW, WINDOW_EX_STYLE, WM_ACTIVATE,
+    WM_CLOSE, WM_GETMINMAXINFO, WM_SETICON, WM_SIZE, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+};
+use wry::dpi::{PhysicalPosition, PhysicalSize};
+use wry::{
+    MemoryUsageLevel, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    WebViewExtWindows,
+};
+
+const LOGO_PNG: &[u8] = include_bytes!("../design/assets/logo.png");
+static NEXT_UI_CLASS_ID: AtomicUsize = AtomicUsize::new(1);
+
+// Compact WebView2 flags (<600 chars) minimizing RAM and disabling SSD shader/disk cache wear.
+const UI_BROWSER_ARGS: &str = "\
+--disable-features=msWebOOUI,msPdfOOUI,Translate,OptimizationHints,MediaRouter,BackForwardCache,Prerender2,LensOverlay,msEdgeSidebarV2,msEdgeMiniMenu \
+--no-first-run \
+--disable-background-networking \
+--disable-component-update \
+--disable-sync \
+--disable-extensions \
+--disable-logging \
+--disable-gpu-shader-disk-cache \
+--renderer-process-limit=1 \
+--num-raster-threads=1 \
+--js-flags=--max-old-space-size=32 \
+--force-gpu-mem-available-mb=32 \
+--disk-cache-size=1 \
+--media-cache-size=1";
+
+type ResizeCallback = Box<dyn Fn(u32, u32)>;
+
+struct UiWindowState {
+    close_requested: Cell<bool>,
+    minimized: Cell<bool>,
+    inactive: Cell<bool>,
+    live_resize: RefCell<Option<ResizeCallback>>,
+}
+
+struct OwnedIcon(HICON);
+
+impl OwnedIcon {
+    fn from_png(png: &[u8], size: i32) -> Option<Self> {
+        unsafe { CreateIconFromResourceEx(png, true, 0x0003_0000, size, size, LR_DEFAULTCOLOR) }
+            .ok()
+            .map(Self)
+    }
+}
+
+impl Drop for OwnedIcon {
+    fn drop(&mut self) {
+        if !self.0 .0.is_null() {
+            unsafe {
+                let _ = DestroyIcon(self.0);
+            }
+        }
+    }
+}
+
+struct UiWindow {
+    hwnd: HWND,
+    hinstance: HINSTANCE,
+    class_name_wide: Vec<u16>,
+    bg_brush: HBRUSH,
+    _icon_big: Option<OwnedIcon>,
+    _icon_small: Option<OwnedIcon>,
+    state: Box<UiWindowState>,
+}
+
+impl UiWindow {
+    fn new(title: &str, width: i32, height: i32) -> Result<Self, String> {
+        unsafe {
+            let hmodule = GetModuleHandleW(PCWSTR::null())
+                .map_err(|e| format!("GetModuleHandleW failed: {}", e))?;
+            let hinstance = HINSTANCE(hmodule.0);
+
+            let id = NEXT_UI_CLASS_ID.fetch_add(1, Ordering::Relaxed);
+            let class_name_wide: Vec<u16> = format!("RustWppUiWindow_{}\0", id)
+                .encode_utf16()
+                .collect();
+            let title_wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+
+            let icon_big = OwnedIcon::from_png(LOGO_PNG, 48);
+            let icon_small = OwnedIcon::from_png(LOGO_PNG, 16);
+            let cursor = LoadCursorW(None, IDC_ARROW).unwrap_or_default();
+            let fallback_icon = LoadIconW(None, IDI_APPLICATION).unwrap_or_default();
+            let bg_brush = CreateSolidBrush(COLORREF(0x0012_0F0E));
+
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(ui_wnd_proc),
+                hInstance: hinstance,
+                hCursor: cursor,
+                hIcon: icon_big.as_ref().map_or(fallback_icon, |i| i.0),
+                hbrBackground: bg_brush,
+                lpszClassName: PCWSTR(class_name_wide.as_ptr()),
+                ..Default::default()
+            };
+            if RegisterClassW(&wc) == 0 {
+                if !bg_brush.is_invalid() {
+                    let _ = DeleteObject(bg_brush);
+                }
+                return Err("RegisterClassW(ui) failed".into());
+            }
+
+            let hwnd = match CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR(class_name_wide.as_ptr()),
+                PCWSTR(title_wide.as_ptr()),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                width,
+                height,
+                HWND::default(),
+                HMENU::default(),
+                hinstance,
+                None,
+            ) {
+                Ok(h) => h,
+                Err(e) => {
+                    let _ = UnregisterClassW(PCWSTR(class_name_wide.as_ptr()), hinstance);
+                    if !bg_brush.is_invalid() {
+                        let _ = DeleteObject(bg_brush);
+                    }
+                    return Err(format!("CreateWindowExW(ui) failed: {}", e));
+                }
+            };
+
+            let state = Box::new(UiWindowState {
+                close_requested: Cell::new(false),
+                minimized: Cell::new(false),
+                inactive: Cell::new(false),
+                live_resize: RefCell::new(None),
+            });
+            let state_ptr = &*state as *const UiWindowState as isize;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, state_ptr);
+
+            if let Some(ref big) = icon_big {
+                SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(big.0 .0 as isize));
+            }
+            if let Some(ref sm) = icon_small {
+                SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(sm.0 .0 as isize));
+            }
+
+            // Native Windows 11 dark titlebar and rounded corners.
+            let dark: i32 = 1;
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                &dark as *const i32 as *const c_void,
+                size_of::<i32>() as u32,
+            );
+            let round: u32 = 2;
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &round as *const u32 as *const c_void,
+                size_of::<u32>() as u32,
+            );
+
+            Ok(Self {
+                hwnd,
+                hinstance,
+                class_name_wide,
+                bg_brush,
+                _icon_big: icon_big,
+                _icon_small: icon_small,
+                state,
+            })
+        }
+    }
+
+    fn client_size(&self) -> (u32, u32) {
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut r);
+        }
+        ((r.right - r.left).max(1) as u32, (r.bottom - r.top).max(1) as u32)
+    }
+
+    fn focus(&self) {
+        unsafe {
+            if IsIconic(self.hwnd).as_bool() {
+                let _ = ShowWindow(self.hwnd, SW_RESTORE);
+            } else {
+                let _ = ShowWindow(self.hwnd, SW_SHOW);
+            }
+            let _ = SetForegroundWindow(self.hwnd);
+        }
+    }
+}
+
+impl Drop for UiWindow {
+    fn drop(&mut self) {
+        self.state.live_resize.borrow_mut().take();
+        unsafe {
+            SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
+            let _ = DestroyWindow(self.hwnd);
+            let _ = UnregisterClassW(PCWSTR(self.class_name_wide.as_ptr()), self.hinstance);
+            if !self.bg_brush.is_invalid() {
+                let _ = DeleteObject(self.bg_brush);
+            }
+        }
+    }
+}
+
+impl HasWindowHandle for UiWindow {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        let nz = NonZeroIsize::new(self.hwnd.0 as isize).ok_or(HandleError::Unavailable)?;
+        let mut handle = Win32WindowHandle::new(nz);
+        handle.hinstance = NonZeroIsize::new(self.hinstance.0 as isize);
+        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(handle)) })
+    }
+}
+
+impl HasDisplayHandle for UiWindow {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Ok(unsafe {
+            DisplayHandle::borrow_raw(RawDisplayHandle::Windows(WindowsDisplayHandle::new()))
+        })
+    }
+}
+
+unsafe extern "system" fn ui_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const UiWindowState;
+    if !ptr.is_null() {
+        let st = &*ptr;
+        match msg {
+            WM_CLOSE => {
+                st.close_requested.set(true);
+                return LRESULT(0);
+            }
+            WM_GETMINMAXINFO => {
+                let mmi = lparam.0 as *mut MINMAXINFO;
+                if !mmi.is_null() {
+                    (*mmi).ptMinTrackSize.x = 760;
+                    (*mmi).ptMinTrackSize.y = 560;
+                }
+                return LRESULT(0);
+            }
+            WM_ACTIVATE => {
+                let low = (wparam.0 & 0xFFFF) as u32;
+                st.inactive.set(low == 0);
+            }
+            WM_SIZE => {
+                let kind = wparam.0 as u32;
+                if kind == SIZE_MINIMIZED {
+                    st.minimized.set(true);
+                } else {
+                    st.minimized.set(false);
+                    let w = (lparam.0 & 0xFFFF) as u32;
+                    let h = ((lparam.0 >> 16) & 0xFFFF) as u32;
+                    if w > 0 && h > 0 {
+                        if let Some(cb) = st.live_resize.borrow().as_ref() {
+                            cb(w, h);
+                        }
+                    }
+                }
+                return LRESULT(0);
+            }
+            _ => {}
+        }
+    }
+    DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+/// On-demand WebView2 session: dropping it frees 100% of browser RAM while the tray stays alive.
+pub struct UiSession {
+    webview: Rc<WebView>,
+    _web_context: WebContext,
+    window: UiWindow,
+    was_low_mem: bool,
+    opened_at: Instant,
+    trim_stage: u8,
+}
+
+impl UiSession {
+    pub fn open(port: u16) -> Result<Self, String> {
+        let window = UiWindow::new("Rust-WPP", 1240, 820)?;
+        let (w, h) = window.client_size();
+        let bounds = Rect {
+            position: PhysicalPosition::new(0, 0).into(),
+            size: PhysicalSize::new(w, h).into(),
+        };
+
+        let data_dir = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("Rust-WPP")
+            .join("webview-ui");
+        let _ = std::fs::create_dir_all(&data_dir);
+        let mut web_context = WebContext::new(Some(data_dir));
+
+        let url = format!("http://127.0.0.1:{}/", port);
+        let webview = Rc::new(
+            WebViewBuilder::with_web_context(&mut web_context)
+                .with_url(&url)
+                .with_bounds(bounds)
+                .with_background_color((14, 15, 18, 255))
+                .with_additional_browser_args(UI_BROWSER_ARGS)
+                .build_as_child(&window)
+                .map_err(|e| format!("WebView2 init failed: {}", e))?,
+        );
+
+        let wv_resize = Rc::clone(&webview);
+        *window.state.live_resize.borrow_mut() = Some(Box::new(move |nw, nh| {
+            let _ = wv_resize.set_bounds(Rect {
+                position: PhysicalPosition::new(0, 0).into(),
+                size: PhysicalSize::new(nw, nh).into(),
+            });
+        }));
+
+        let now = Instant::now();
+        Ok(Self {
+            webview,
+            _web_context: web_context,
+            window,
+            was_low_mem: false,
+            opened_at: now,
+            trim_stage: 0,
+        })
+    }
+
+    pub fn close_requested(&self) -> bool {
+        self.window.state.close_requested.get()
+    }
+
+    pub fn sync_memory_level(&mut self) {
+        if self.trim_stage == 0 && self.opened_at.elapsed() >= Duration::from_millis(1500) {
+            self.trim_stage = 1;
+            trim_webview_children_working_sets();
+        } else if self.trim_stage == 1 && self.opened_at.elapsed() >= Duration::from_millis(4500) {
+            self.trim_stage = 2;
+            trim_webview_children_working_sets();
+        }
+
+        let low_mem = self.window.state.minimized.get() || self.window.state.inactive.get();
+        if low_mem != self.was_low_mem {
+            self.was_low_mem = low_mem;
+            let level = if low_mem {
+                MemoryUsageLevel::Low
+            } else {
+                MemoryUsageLevel::Normal
+            };
+            let _ = self.webview.set_memory_usage_level(level);
+            if low_mem {
+                trim_webview_children_working_sets();
+            }
+        }
+    }
+
+    pub fn focus(&self) {
+        self.window.focus();
+    }
+}
+
+impl Drop for UiSession {
+    fn drop(&mut self) {
+        // Release the Rc<WebView> held by the resize callback before webview drops.
+        self.window.state.live_resize.borrow_mut().take();
+    }
+}

@@ -1,0 +1,27 @@
+# Rust build outputs
+/target/
+**/*.rs.bk
+*.pdb
+
+# Release packages (upload to GitHub Releases instead of git history)
+/dist/
+
+# Large third-party runtime DLL (>100 MB exceeds GitHub file limit; use scripts/fetch-libmpv.ps1)
+/libs/*.dll
+/libs/*.7z
+/libs/*.zip
+
+# Runtime user data / managed vault
+/library/
+/webview-ui/
+/webview-wallpaper/
+config.json
+config.json.tmp
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log
