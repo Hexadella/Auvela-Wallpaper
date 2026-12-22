@@ -1,6 +1,7 @@
-use crate::config::Settings;
+use crate::config::{AppRuleAction, Settings};
 use std::mem::size_of;
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::core::PWSTR;
+use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
@@ -8,14 +9,18 @@ use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, OpenInputDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS,
 };
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, IsZoomed,
 };
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PauseSnapshot {
     pub paused: bool,
+    pub stop_and_free_ram: bool,
     pub reason: Option<String>,
 }
 
@@ -23,27 +28,95 @@ pub fn evaluate_auto_pause(settings: &Settings) -> PauseSnapshot {
     if settings.pause_locked && is_workstation_locked() {
         return PauseSnapshot {
             paused: true,
-            reason: Some("Layar terkunci".into()),
+            stop_and_free_ram: false,
+            reason: Some("Screen locked".into()),
         };
     }
 
     if settings.pause_battery && is_on_battery() {
         return PauseSnapshot {
             paused: true,
-            reason: Some("Mode baterai".into()),
+            stop_and_free_ram: false,
+            reason: Some("On battery".into()),
         };
     }
 
+    // Evaluate Per-App Rules first so Stop / Pause / Keep take precedence over generic occlusion rules.
+    if !settings.app_rules.is_empty() {
+        if let Some(exe) = foreground_exe_name() {
+            let exe_lower = exe.to_ascii_lowercase();
+            let exe_stem = exe_lower.strip_suffix(".exe").unwrap_or(&exe_lower);
+            for rule in &settings.app_rules {
+                let target = rule.exe_name.trim().to_ascii_lowercase();
+                if target.is_empty() {
+                    continue;
+                }
+                let target_stem = target.strip_suffix(".exe").unwrap_or(&target);
+                if exe_lower == target || exe_stem == target_stem {
+                    return match rule.action {
+                        AppRuleAction::Stop => PauseSnapshot {
+                            paused: true,
+                            stop_and_free_ram: true,
+                            reason: Some(format!("Stopped for {}", exe)),
+                        },
+                        AppRuleAction::Pause => PauseSnapshot {
+                            paused: true,
+                            stop_and_free_ram: false,
+                            reason: Some(format!("Paused for {}", exe)),
+                        },
+                        AppRuleAction::Keep => PauseSnapshot::default(),
+                    };
+                }
+            }
+        }
+    }
+
     if settings.pause_fullscreen || settings.pause_maximized {
-        if let Some(reason) = check_foreground_occlusion(settings.pause_fullscreen, settings.pause_maximized) {
+        if let Some(reason) =
+            check_foreground_occlusion(settings.pause_fullscreen, settings.pause_maximized)
+        {
             return PauseSnapshot {
                 paused: true,
+                stop_and_free_ram: false,
                 reason: Some(reason),
             };
         }
     }
 
     PauseSnapshot::default()
+}
+
+fn foreground_exe_name() -> Option<String> {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() || !IsWindowVisible(fg).as_bool() || IsIconic(fg).as_bool() {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        if pid == 0 || pid == std::process::id() {
+            return None;
+        }
+        let hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 512];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            hproc,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut size,
+        )
+        .is_ok();
+        let _ = CloseHandle(hproc);
+        if !ok || size == 0 {
+            return None;
+        }
+        let full = String::from_utf16_lossy(&buf[..size as usize]);
+        std::path::Path::new(&full)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|s| s.to_string())
+    }
 }
 
 fn is_on_battery() -> bool {
@@ -88,7 +161,11 @@ fn check_foreground_occlusion(check_fullscreen: bool, check_maximized: bool) -> 
         let class_name = String::from_utf16_lossy(&class_buf[..len]);
         if matches!(
             class_name.as_str(),
-            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Windows.UI.Core.CoreWindow"
+            "Progman"
+                | "WorkerW"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "Windows.UI.Core.CoreWindow"
         ) {
             return None;
         }
@@ -114,11 +191,11 @@ fn check_foreground_occlusion(check_fullscreen: bool, check_maximized: bool) -> 
             && win_rect.bottom >= mr.bottom;
 
         if check_fullscreen && covers_screen {
-            return Some("Aplikasi fullscreen aktif".into());
+            return Some("Fullscreen app active".into());
         }
 
         if check_maximized && IsZoomed(fg).as_bool() {
-            return Some("Jendela maximized aktif".into());
+            return Some("Maximized window active".into());
         }
     }
     None

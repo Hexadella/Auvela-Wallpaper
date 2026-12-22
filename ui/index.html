@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="dark">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rust-WPP, Galeri Wallpaper Hidup</title>
+  <title>Rust-WPP, Live Wallpaper Engine</title>
   <style>
     :root {
       --bg-canvas: #0E0F12;
@@ -38,7 +38,6 @@
       --radius-control: 8px;
       --radius-tag: 5px;
       --t-fast: 170ms cubic-bezier(0.2, 0.7, 0.2, 1);
-      --t-smooth: 420ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     html[data-theme="light"] {
@@ -125,7 +124,7 @@
       padding: 0 clamp(16px, 3vw, 38px);
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: 18px;
       background-color: var(--bg-nav);
       border-bottom: 1px solid var(--border-hairline);
     }
@@ -145,20 +144,13 @@
       white-space: nowrap;
     }
 
-    .brand-logo {
-      width: 30px;
-      height: 30px;
-      border-radius: 7px;
-      object-fit: cover;
-      display: block;
-    }
-
+    .brand-logo { width: 30px; height: 30px; border-radius: 7px; object-fit: cover; display: block; }
     .nav-tabs { display: flex; align-items: center; gap: 4px; }
 
     .nav-tab {
       position: relative;
       height: 36px;
-      padding: 0 14px;
+      padding: 0 13px;
       border: 0;
       border-radius: var(--radius-control);
       background: transparent;
@@ -175,15 +167,15 @@
     .nav-tab[aria-current="page"]::after {
       content: "";
       position: absolute;
-      left: 14px;
-      right: 14px;
+      left: 13px;
+      right: 13px;
       bottom: -14px;
       height: 2px;
       background-color: var(--accent-text);
     }
 
     .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-    .search-wrap { width: clamp(160px, 20vw, 240px); }
+    .search-wrap { width: clamp(150px, 18vw, 230px); }
 
     .field-input, .field-select {
       height: 36px;
@@ -202,10 +194,10 @@
 
     .btn {
       min-height: 36px;
-      padding: 0 15px;
+      padding: 0 14px;
       border-radius: var(--radius-control);
       font-family: inherit;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
@@ -225,6 +217,7 @@
     .btn-hero-ghost:hover { background-color: rgba(244, 242, 238, 0.16); }
     .btn-danger { background-color: var(--danger-subtle); color: var(--danger-text); border-color: var(--danger-text); }
     .btn-danger:hover { background-color: var(--danger-text); color: var(--bg-canvas); }
+    .btn-sm { min-height: 30px; padding: 0 10px; font-size: 12px; }
 
     .icon-btn {
       width: 36px;
@@ -275,10 +268,7 @@
       border: 0;
     }
 
-    .hero-web-frame {
-      pointer-events: none;
-      background-color: #090A0C;
-    }
+    .hero-web-frame { pointer-events: none; background-color: #090A0C; }
 
     .hero-scrim {
       position: absolute;
@@ -297,7 +287,7 @@
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      max-width: 650px;
+      max-width: 670px;
       color: #F4F2EE;
     }
 
@@ -323,12 +313,7 @@
       letter-spacing: -0.03em;
     }
 
-    .hero-desc {
-      margin: 10px 0 0;
-      font-size: 14.5px;
-      color: rgba(244, 242, 238, 0.88);
-      max-width: 54ch;
-    }
+    .hero-desc { margin: 10px 0 0; font-size: 14.5px; color: rgba(244, 242, 238, 0.88); max-width: 54ch; }
 
     .hero-specs {
       margin: 12px 0 20px;
@@ -456,50 +441,6 @@
       background-color: #090A0C;
     }
 
-    .storage-box {
-      padding: 12px;
-      border-radius: var(--radius-control);
-      background-color: var(--bg-elevated);
-      border: 1px solid var(--border-hairline);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .storage-path {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--text-secondary);
-      word-break: break-all;
-      line-height: 1.4;
-    }
-
-    .storage-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 10px;
-    }
-
-    .storage-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 12px;
-      border-radius: var(--radius-control);
-      background-color: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      flex-wrap: wrap;
-    }
-
-    .storage-item-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
     .card-media img {
       width: 100%;
       height: 100%;
@@ -542,11 +483,7 @@
       font-weight: 600;
     }
 
-    .card-action-btn.primary {
-      background-color: var(--accent);
-      border-color: var(--accent);
-      color: var(--accent-on);
-    }
+    .card-action-btn.primary { background-color: var(--accent); border-color: var(--accent); color: var(--accent-on); }
 
     .card-badge-top {
       position: absolute;
@@ -592,7 +529,7 @@
     }
 
     .sheet-backdrop { position: fixed; inset: 0; background-color: rgba(10, 11, 14, 0.55); z-index: 50; }
-    .sheet-backdrop[hidden], .detail-sheet[hidden], .modal-backdrop[hidden], .toast[hidden] { display: none; }
+    .sheet-backdrop[hidden], .detail-sheet[hidden], .modal-backdrop[hidden], .toast[hidden], .drop-overlay[hidden] { display: none; }
 
     .detail-sheet {
       position: fixed;
@@ -636,6 +573,33 @@
     .sheet-footer { padding: 16px 20px; border-top: 1px solid var(--border-hairline); display: flex; flex-direction: column; gap: 8px; }
     .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
+    .storage-box {
+      padding: 12px;
+      border-radius: var(--radius-control);
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .storage-path { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); word-break: break-all; line-height: 1.4; }
+    .storage-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+
+    .storage-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-control);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      flex-wrap: wrap;
+    }
+
+    .storage-item-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
     .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
     .page-head h1 { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
     .page-sub { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; }
@@ -670,11 +634,21 @@
     .monitor-bezel img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .monitor-stand { width: 68px; height: 8px; border-radius: 4px; background-color: #4A4E57; }
 
-    .settings-wrap { max-width: 740px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+    .settings-wrap { max-width: 780px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
     .settings-section h2 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
-    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 15px 0; border-bottom: 1px solid var(--border-hairline); }
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--border-hairline); flex-wrap: wrap; }
     .setting-title { font-size: 14.5px; font-weight: 600; display: block; }
     .setting-desc { font-size: 13px; color: var(--text-secondary); margin-top: 2px; display: block; }
+
+    .inline-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+
+    .playlist-picks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
 
     .switch-btn {
       min-width: 82px;
@@ -707,7 +681,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 14px;
       flex-wrap: wrap;
       padding: 12px 16px;
       border-radius: var(--radius-control);
@@ -716,12 +690,25 @@
       font-size: 12.5px;
       color: var(--text-secondary);
     }
-
     .engine-strip strong { color: var(--text-primary); }
 
     .modal-backdrop { position: fixed; inset: 0; background-color: rgba(10, 11, 14, 0.72); display: grid; place-items: center; padding: 20px; z-index: 60; }
     .modal-panel { width: 100%; max-width: 480px; background-color: var(--bg-surface); border: 1px solid var(--border-control); border-radius: var(--radius-sheet); box-shadow: var(--shadow-float); padding: 24px; display: flex; flex-direction: column; gap: 14px; }
     .error-banner { padding: 10px 12px; border-radius: var(--radius-control); background-color: var(--danger-subtle); border: 1px solid var(--danger-text); color: var(--danger-text); font-size: 13px; }
+
+    .drop-overlay {
+      position: fixed;
+      inset: 14px;
+      z-index: 80;
+      border-radius: var(--radius-hero);
+      border: 2px dashed var(--accent-text);
+      background-color: rgba(14, 15, 18, 0.86);
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      color: #F4F2EE;
+      text-align: center;
+    }
 
     .toast {
       position: fixed;
@@ -748,15 +735,13 @@
       .topbar { height: auto; min-height: 58px; padding: 10px 14px; flex-wrap: wrap; gap: 10px; }
       .nav-tab[aria-current="page"]::after { bottom: -2px; }
       .hero-stage { aspect-ratio: 4 / 3; min-height: 290px; }
-      .gallery-grid { grid-template-columns: 1fr; }
+      .gallery-grid, .grid-2 { grid-template-columns: 1fr; }
       .btn, .nav-tab, .chip-tab, .icon-btn, .seg-btn { min-height: 44px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .hero-stage.is-playing .hero-img { animation: none !important; }
       *, *::before, *::after { transition-duration: 0.001ms !important; }
     }
-    body.reduce-motion .hero-stage.is-playing .hero-img { animation: none !important; }
     body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { transition-duration: 0.001ms !important; }
   </style>
 </head>
@@ -764,43 +749,44 @@
   <div class="ambient-layer" aria-hidden="true"></div>
 
   <header class="topbar">
-    <button type="button" class="brand" id="brandHomeBtn" aria-label="Rust-WPP, kembali ke Jelajahi">
+    <button type="button" class="brand" id="brandHomeBtn" aria-label="Rust-WPP">
       <img src="/assets/logo.png" alt="" width="30" height="30" class="brand-logo">
       <span>Rust-WPP</span>
     </button>
 
-    <nav class="nav-tabs" aria-label="Navigasi utama">
-      <button type="button" class="nav-tab" data-nav="gallery" aria-current="page">Jelajahi</button>
-      <button type="button" class="nav-tab" data-nav="monitors">Monitor</button>
-      <button type="button" class="nav-tab" data-nav="settings">Pengaturan</button>
+    <nav class="nav-tabs" aria-label="Main navigation">
+      <button type="button" class="nav-tab" data-nav="gallery" aria-current="page" id="navGallery">Gallery</button>
+      <button type="button" class="nav-tab" data-nav="discover" id="navDiscover">Discover</button>
+      <button type="button" class="nav-tab" data-nav="monitors" id="navMonitors">Monitors</button>
+      <button type="button" class="nav-tab" data-nav="settings" id="navSettings">Settings</button>
     </nav>
 
     <div class="topbar-right">
       <div class="search-wrap">
-        <label for="searchInput" class="sr-only">Cari wallpaper</label>
-        <input type="search" id="searchInput" class="field-input" placeholder="Cari judul atau tipe...">
+        <label for="searchInput" class="sr-only">Search wallpapers</label>
+        <input type="search" id="searchInput" class="field-input" placeholder="Search title or type...">
       </div>
 
-      <button type="button" class="icon-btn" id="themeBtn" aria-label="Ganti tema gelap atau terang" title="Ganti tema">
+      <button type="button" class="icon-btn" id="themeBtn" aria-label="Toggle dark or light theme" title="Toggle theme">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"></rect><path d="M12 4v16H4V4z" fill="currentColor" stroke="none"></path></svg>
       </button>
 
-      <button type="button" class="btn btn-primary" id="pickFileBtn">Tambah file</button>
+      <button type="button" class="btn btn-primary" id="pickFileBtn">Add file</button>
     </div>
   </header>
 
   <main id="mainContent">
     <div class="state-box" role="status">
-      <h3>Memuat layanan Rust-WPP...</h3>
-      <p>Membaca daftar monitor, GPU adapter, dan koleksi wallpaper lokal.</p>
+      <h3>Loading Rust-WPP...</h3>
+      <p>Detecting monitors, GPU adapter, and local library.</p>
     </div>
   </main>
 
   <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
   <aside class="detail-sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
     <div class="sheet-head">
-      <h2 id="sheetTitle">Atur wallpaper</h2>
-      <button type="button" class="icon-btn" id="closeSheetBtn" aria-label="Tutup panel detail">
+      <h2 id="sheetTitle">Wallpaper details</h2>
+      <button type="button" class="icon-btn" id="closeSheetBtn" aria-label="Close detail panel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
       </button>
     </div>
@@ -811,28 +797,314 @@
   <div class="modal-backdrop" id="pathModal" role="dialog" aria-modal="true" aria-labelledby="pathModalTitle" hidden>
     <div class="modal-panel">
       <div class="sheet-head" style="padding:0; border:0;">
-        <h2 id="pathModalTitle" style="font-size:17px; margin:0;">Tambah dari path file atau URL web</h2>
-        <button type="button" class="icon-btn" id="closePathModalBtn" aria-label="Tutup dialog">
+        <h2 id="pathModalTitle" style="font-size:17px; margin:0;">Import from local path or URL</h2>
+        <button type="button" class="icon-btn" id="closePathModalBtn" aria-label="Close dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
         </button>
       </div>
       <form id="pathForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field-stack">
-          <label for="pathInput">Path lokal (video, .gif, .html, .zip, project.json, .wgsl, gambar) atau URL https://</label>
-          <input type="text" id="pathInput" class="field-input" placeholder="C:\Wallpapers\index.html atau https://..." required>
+          <label for="pathInput" id="pathInputLabel">Local path (video, .gif, .html, .zip, .pkg, project.json, .wgsl, image) or https:// URL</label>
+          <input type="text" id="pathInput" class="field-input" placeholder="C:\Wallpapers\scene.pkg or https://..." required>
         </div>
         <div class="error-banner" id="pathError" role="alert" hidden></div>
         <div style="display:flex; justify-content:flex-end; gap:8px;">
-          <button type="button" class="btn btn-secondary" id="cancelPathBtn">Batal</button>
-          <button type="submit" class="btn btn-primary">Impor</button>
+          <button type="button" class="btn btn-secondary" id="cancelPathBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="submitPathBtn">Import</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="drop-overlay" id="dropOverlay" hidden>
+    <div>
+      <h2 id="dropTitle" style="margin:0; font-size:24px;">Drop files to import into Rust-WPP</h2>
+      <p id="dropSub" style="margin:8px 0 0; color:#B0B2BA;">Supports video, .gif, .html, .zip, .pkg, project.json, .wgsl, and images</p>
     </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script>
+    const I18N = {
+      en: {
+        nav_gallery: 'Gallery', nav_discover: 'Discover', nav_monitors: 'Monitors', nav_settings: 'Settings',
+        search_placeholder: 'Search title or type...', add_file: 'Add file',
+        apply_desktop: 'Apply to Desktop', reapply_to: 'Re-apply to', details_btn: 'Configure & details',
+        pause_desktop: 'Pause desktop', resume_desktop: 'Resume desktop', next_wp: 'Next', stop_all: 'Stop',
+        active_on: 'Active on', paused_manual: 'Paused manually', preview_selected: 'Selected preview',
+        smart_muted: 'Smart muted', all_tab: 'All', fav_tab: 'Favorites', shader: 'Shader', video: 'Video',
+        web: 'Web', image: 'Image', sort: 'Sort', recent: 'Newest', name_az: 'Name A-Z', resolution: 'Resolution',
+        grid: 'Grid', list: 'List', apply: 'Apply', detail: 'Details', favorite: 'Favorite',
+        empty_title: 'No wallpapers in this view', empty_desc: 'Adjust your filter or drag & drop local files (.mp4, .webm, .html, .zip, .pkg, .wgsl, images).',
+        show_all: 'Show all', import_path_btn: 'Import by path', storage: 'Storage', displays: 'Displays',
+        monitors_unit: 'monitors', mpv_active: 'Active', mpv_missing: 'Missing',
+        mon_title: 'Monitors', mon_sub: 'Live Windows display layout and assigned wallpaper per screen.',
+        mon_active_for: 'Active wallpaper for', mon_none: 'None (Windows default desktop)', mon_updated: 'Monitor wallpaper updated.',
+        set_title: 'Settings', set_sub: 'Saved to %APPDATA%\\Rust-WPP\\config.json and applied immediately.',
+        sec_lang_sys: 'Language & system', lang_title: 'Interface language', lang_desc: 'Applies to Gallery UI, System Tray menu, and notices.',
+        run_startup: 'Run at Windows startup', run_startup_desc: 'Starts minimized in tray and waits for Explorer shell before restoring wallpaper.',
+        close_tray: 'Close to system tray', close_tray_desc: 'Tears down WebView2 completely on close (0 MB browser RAM) while keeping wallpaper active.',
+        reduce_motion: 'Reduce UI animations', reduce_motion_desc: 'Disables interface transitions.',
+        sec_playlist: 'Playlist & Day/Night schedule',
+        pl_enable: 'Auto-rotate playlist', pl_desc: 'Automatically cycle wallpapers on a timer.',
+        pl_interval: 'Rotation interval', pl_shuffle: 'Shuffle order', pl_shuffle_desc: 'Pick a random wallpaper on each rotation.',
+        pl_pick_label: 'Included wallpapers (leave empty to rotate entire library):',
+        dn_enable: 'Day / Night schedule', dn_desc: 'Switch wallpapers automatically based on Windows local clock (takes priority over playlist).',
+        dn_day_hour: 'Day starts (hour 0-23)', dn_night_hour: 'Night starts (hour 0-23)',
+        dn_day_wp: 'Daytime wallpaper', dn_night_wp: 'Nighttime wallpaper',
+        sec_perf: 'Performance & smart gaming',
+        igpu_first: 'Prioritize iGPU (Power saving)', igpu_desc: 'Keeps laptop discrete GPU asleep at 0%.',
+        fps_limit: 'Shader frame rate limit', fps_desc: 'Caps WGSL GPU shader FPS to save power.',
+        smart_mute: 'Smart Audio Mute (WASAPI)', smart_mute_desc: 'Automatically mutes wallpaper video when another app plays audio (YouTube, Spotify, games).',
+        downscale_4k: 'Downscale 4K videos to 1080p on import', downscale_4k_desc: 'Uses FFmpeg on import to cut 4K video RAM from ~90 MB down to ~25 MB on 1080p screens.',
+        sec_rules: 'Per-App Rules', rules_desc: 'Override behavior when a specific executable is active in foreground.',
+        rule_add: 'Add rule', rule_stop: 'Stop & free RAM (~5 MB)', rule_pause: 'Pause', rule_keep: 'Keep playing', rule_remove: 'Remove',
+        sec_hotkeys: 'Global Hotkeys', hk_enable: 'Enable global keyboard shortcuts', hk_desc: 'Control wallpapers from anywhere in Windows.',
+        hk_pause: 'Pause / Resume hotkey', hk_next: 'Next wallpaper hotkey', hk_save: 'Save hotkeys',
+        sec_autopause: 'Auto-Pause rules',
+        ap_fs: 'When a fullscreen app is active', ap_fs_desc: 'Pauses rendering during fullscreen games or videos.',
+        ap_max: 'When a window is maximized', ap_max_desc: 'Pauses wallpaper when a maximized app covers the screen.',
+        ap_bat: 'When on battery power', ap_bat_desc: 'Automatically pauses when laptop charger is unplugged.',
+        ap_lock: 'When screen is locked', ap_lock_desc: 'Stops rendering while Windows is locked.',
+        sec_storage: 'App storage (library/)', storage_folder: 'Managed wallpaper storage', open_folder: 'Open folder',
+        storage_empty: 'No uploaded wallpapers stored in app library yet.',
+        stored_in_app: 'Stored in app (safe to delete downloads)', external_link: 'External file (not copied yet)',
+        builtin_file: 'Bundled in app folder', builtin_tag: 'Built-in', external_tag: 'External',
+        copy_to_app: 'Copy to app', reveal_file: 'Reveal file', perm_delete: 'Delete permanently',
+        confirm_delete: 'Click again to delete', hide_btn: 'Hide', fav_add: 'Favorite', fav_rem: 'Unfavorite',
+        on: 'On', off: 'Off', target_mon: 'Target monitor', all_mons: 'All monitors', fit_mode: 'Display fit',
+        fit_cover: 'Cover (fill screen)', fit_contain: 'Contain (keep ratio)', fit_stretch: 'Stretch',
+        speed: 'Speed', volume: 'Audio volume', type_k: 'Type', res_k: 'Resolution', fps_k: 'Frame rate', ratio_k: 'Aspect ratio',
+        disc_title: 'Discover Online Wallpapers', disc_sub: 'Wallhaven provides static HD/4K images (not animated videos). Download & apply in 1 click, or drag & drop your own animated .mp4, .gif, HTML, or .pkg files directly onto this window.',
+        disc_static_badge: 'Static Image', disc_dl_apply: 'Download & Apply', disc_save: 'Save',
+        disc_search: 'Search Wallhaven (e.g. cyberpunk, forest, minimal)...', disc_go: 'Search', disc_download: 'Download & Add',
+        disc_downloading: 'Downloading...', disc_prev: 'Previous', disc_next: 'Next page', disc_loading: 'Fetching Wallhaven gallery...',
+        drag_hint: 'Tip: Drag & drop .mp4, .gif, .html, .zip, .pkg, or images anywhere on this window',
+        path_modal_title: 'Import from local path or URL', path_modal_label: 'Local path (video, .gif, .html, .zip, .pkg, project.json, .wgsl, image) or https:// URL',
+        cancel: 'Cancel', import_btn: 'Import', drop_title: 'Drop files to import into Rust-WPP',
+        drop_sub: 'Supports video, .gif, .html, .zip, .pkg, project.json, .wgsl, and images',
+        toast_applied: 'applied to desktop.', toast_stopped: 'Desktop wallpaper stopped.', toast_saved: 'Settings saved.',
+        toast_added: 'added to library.', toast_deleted: 'deleted permanently', toast_freed: 'freed',
+        toast_dropped: 'file(s) imported into library.',
+        builtins: {
+          'copper-dunes': ['Copper Dunes', 'Real-time WGSL GPU shader: desert dusk contours with terracotta and obsidian highlights.'],
+          'alpine-mist': ['Alpine Mist', 'Real-time WGSL GPU shader: layered dark pines and morning fog toward snow peaks.'],
+          'glass-waves': ['Copper Glass Waves', 'Real-time WGSL GPU shader: smoked glass sheets and frosted copper edge refraction.'],
+          'kyoto-rain': ['Kyoto Rain', 'Traditional wooden alley under amber lanterns and wet stone reflections at blue dusk.'],
+          'basalt-coast': ['Icelandic Basalt Coast', 'Aerial black volcanic cliffs wrapped in calm silver mist at twilight.'],
+          'orbital-eclipse': ['Orbital Horizon', 'Earth atmosphere curvature from low orbit with a thin amber dawn line over deep space.']
+        }
+      },
+      id: {
+        nav_gallery: 'Jelajahi', nav_discover: 'Galeri Online', nav_monitors: 'Monitor', nav_settings: 'Pengaturan',
+        search_placeholder: 'Cari judul atau tipe...', add_file: 'Tambah file',
+        apply_desktop: 'Terapkan ke Desktop', reapply_to: 'Terapkan ulang ke', details_btn: 'Atur & detail',
+        pause_desktop: 'Jeda desktop', resume_desktop: 'Putar desktop', next_wp: 'Berikutnya', stop_all: 'Hentikan',
+        active_on: 'Aktif di', paused_manual: 'Dijeda manual', preview_selected: 'Pratinjau terpilih',
+        smart_muted: 'Mute pintar', all_tab: 'Semua', fav_tab: 'Favorit', shader: 'Shader', video: 'Video',
+        web: 'Web', image: 'Gambar', sort: 'Urutkan', recent: 'Terbaru', name_az: 'Nama A-Z', resolution: 'Resolusi',
+        grid: 'Grid', list: 'Daftar', apply: 'Terapkan', detail: 'Detail', favorite: 'Favorit',
+        empty_title: 'Tidak ada wallpaper di tampilan ini', empty_desc: 'Ubah filter atau seret & lepas file (.mp4, .webm, .html, .zip, .pkg, .wgsl, gambar) langsung ke jendela ini.',
+        show_all: 'Tampilkan semua', import_path_btn: 'Impor lewat path', storage: 'Penyimpanan', displays: 'Layar',
+        monitors_unit: 'monitor', mpv_active: 'Aktif', mpv_missing: 'Tidak ditemukan',
+        mon_title: 'Monitor', mon_sub: 'Susunan nyata monitor Windows dan wallpaper yang terpasang di tiap layar.',
+        mon_active_for: 'Wallpaper aktif untuk', mon_none: 'Tidak ada (Desktop bawaan Windows)', mon_updated: 'Wallpaper monitor diperbarui.',
+        set_title: 'Pengaturan', set_sub: 'Disimpan ke %APPDATA%\\Rust-WPP\\config.json dan langsung aktif.',
+        sec_lang_sys: 'Bahasa & sistem', lang_title: 'Bahasa antarmuka', lang_desc: 'Berlaku untuk UI Galeri, menu System Tray, dan notifikasi.',
+        run_startup: 'Jalankan saat Windows mulai', run_startup_desc: 'Berjalan di tray saat boot dan menunggu Explorer siap sebelum memulihkan wallpaper.',
+        close_tray: 'Tutup ke system tray', close_tray_desc: 'Menghancurkan WebView2 saat jendela ditutup (0 MB RAM browser) sambil menjaga wallpaper tetap hidup.',
+        reduce_motion: 'Kurangi animasi antarmuka', reduce_motion_desc: 'Menonaktifkan transisi antarmuka.',
+        sec_playlist: 'Playlist & Jadwal Siang/Malam',
+        pl_enable: 'Rotasi playlist otomatis', pl_desc: 'Ganti wallpaper otomatis sesuai interval waktu.',
+        pl_interval: 'Interval rotasi', pl_shuffle: 'Urutan acak (Shuffle)', pl_shuffle_desc: 'Pilih wallpaper acak di setiap pergantian.',
+        pl_pick_label: 'Wallpaper dalam playlist (kosongkan untuk memutar seluruh koleksi):',
+        dn_enable: 'Mode Siang / Malam', dn_desc: 'Ganti wallpaper otomatis mengikuti jam lokal Windows (diprioritaskan di atas playlist).',
+        dn_day_hour: 'Jam mulai siang (0-23)', dn_night_hour: 'Jam mulai malam (0-23)',
+        dn_day_wp: 'Wallpaper siang', dn_night_wp: 'Wallpaper malam',
+        sec_perf: 'Performa & gaming pintar',
+        igpu_first: 'Prioritaskan iGPU (Hemat daya)', igpu_desc: 'Menjaga dGPU laptop tetap tidur di 0%.',
+        fps_limit: 'Batas frame rate shader', fps_desc: 'Membatasi FPS shader GPU WGSL untuk hemat daya.',
+        smart_mute: 'Mute Audio Pintar (WASAPI)', smart_mute_desc: 'Otomatis mute audio wallpaper saat aplikasi lain memutar suara (YouTube, Spotify, game).',
+        downscale_4k: 'Konversi video 4K ke 1080p saat impor', downscale_4k_desc: 'Memakai FFmpeg saat impor untuk memangkas RAM video 4K dari ~90 MB jadi ~25 MB.',
+        sec_rules: 'Aturan Per-Aplikasi (Per-App Rules)', rules_desc: 'Atur aksi khusus saat aplikasi tertentu aktif di layar depan.',
+        rule_add: 'Tambah aturan', rule_stop: 'Stop & lepas RAM (~5 MB)', rule_pause: 'Jeda', rule_keep: 'Tetap putar', rule_remove: 'Hapus',
+        sec_hotkeys: 'Pintasan Keyboard Global', hk_enable: 'Aktifkan Global Hotkey', hk_desc: 'Kontrol wallpaper dari mana saja di Windows.',
+        hk_pause: 'Hotkey Jeda / Putar', hk_next: 'Hotkey Wallpaper Berikutnya', hk_save: 'Simpan hotkey',
+        sec_autopause: 'Jeda otomatis',
+        ap_fs: 'Saat aplikasi fullscreen aktif', ap_fs_desc: 'Menjeda render saat game atau video layar penuh berjalan.',
+        ap_max: 'Saat jendela maximized', ap_max_desc: 'Menjeda wallpaper saat jendela aplikasi dimaksimalkan.',
+        ap_bat: 'Saat mode baterai', ap_bat_desc: 'Otomatis menjeda saat charger laptop dilepas.',
+        ap_lock: 'Saat layar terkunci', ap_lock_desc: 'Berhenti merender ketika Windows dikunci.',
+        sec_storage: 'Penyimpanan aplikasi (library/)', storage_folder: 'Folder penyimpanan wallpaper', open_folder: 'Buka folder',
+        storage_empty: 'Belum ada wallpaper unggahan tersimpan di folder aplikasi.',
+        stored_in_app: 'Tersimpan di aplikasi (aman hapus file unduhan)', external_link: 'File luar (belum disalin)',
+        builtin_file: 'File bawaan di folder aplikasi', builtin_tag: 'Bawaan', external_tag: 'Eksternal',
+        copy_to_app: 'Salin ke aplikasi', reveal_file: 'Lihat file', perm_delete: 'Hapus permanen',
+        confirm_delete: 'Klik lagi: hapus permanen', hide_btn: 'Sembunyikan', fav_add: 'Favoritkan', fav_rem: 'Hapus favorit',
+        on: 'Aktif', off: 'Mati', target_mon: 'Target monitor', all_mons: 'Semua monitor', fit_mode: 'Mode tampilan',
+        fit_cover: 'Cover (penuh layar)', fit_contain: 'Contain (sesuai rasio)', fit_stretch: 'Stretch (regangkan)',
+        speed: 'Kecepatan', volume: 'Volume audio', type_k: 'Tipe', res_k: 'Resolusi', fps_k: 'Frame rate', ratio_k: 'Rasio',
+        disc_title: 'Galeri Wallpaper Online', disc_sub: 'Wallhaven menyediakan foto statis HD/4K (bukan video animasi). Klik Unduh & Terapkan untuk langsung pasang ke desktop, atau seret & lepas file video .mp4, .gif, HTML, atau .pkg langsung ke jendela ini.',
+        disc_static_badge: 'Foto Statis', disc_dl_apply: 'Unduh & Terapkan', disc_save: 'Simpan',
+        disc_search: 'Cari di Wallhaven (misal cyberpunk, forest, minimal)...', disc_go: 'Cari', disc_download: 'Unduh & Tambah',
+        disc_downloading: 'Mengunduh...', disc_prev: 'Sebelumnya', disc_next: 'Halaman berikut', disc_loading: 'Memuat galeri Wallhaven...',
+        drag_hint: 'Tips: Seret & lepas file .mp4, .gif, .html, .zip, .pkg, atau gambar langsung ke jendela ini',
+        path_modal_title: 'Impor dari path lokal atau URL', path_modal_label: 'Path lokal (video, .gif, .html, .zip, .pkg, project.json, .wgsl, gambar) atau URL https://',
+        cancel: 'Batal', import_btn: 'Impor', drop_title: 'Lepas file untuk impor ke Rust-WPP',
+        drop_sub: 'Mendukung video, .gif, .html, .zip, .pkg, project.json, .wgsl, dan gambar',
+        toast_applied: 'diterapkan ke desktop.', toast_stopped: 'Wallpaper desktop dihentikan.', toast_saved: 'Pengaturan disimpan.',
+        toast_added: 'ditambahkan ke koleksi.', toast_deleted: 'dihapus permanen', toast_freed: 'dibebaskan',
+        toast_dropped: 'file berhasil diimpor ke koleksi.',
+        builtins: {
+          'copper-dunes': ['Bukit Pasir Tembaga', 'Shader GPU WGSL langsung: lengkungan gurun fajar dengan sorotan terakota dan obsidian.'],
+          'alpine-mist': ['Kabut Hutan Alpen', 'Shader GPU WGSL langsung: lapisan cemara gelap dan kabut pagi menuju puncak salju.'],
+          'glass-waves': ['Refraksi Kaca Tembaga', 'Shader GPU WGSL langsung: lembar kaca asap dan tembaga buram dengan pencahayaan tepi.'],
+          'kyoto-rain': ['Hujan Malam Kyoto', 'Gang kayu tradisional di bawah cahaya lentera amber dan pantulan batu basah saat senja biru.'],
+          'basalt-coast': ['Tebing Basalt Islandia', 'Pemandangan udara tebing vulkanik hitam berbalut kabut perak di waktu senja tenang.'],
+          'orbital-eclipse': ['Horison Orbit', 'Lengkung atmosfer Bumi dari orbit rendah dengan garis fajar amber tipis di atas ruang gelap.']
+        }
+      },
+      'zh-CN': {
+        nav_gallery: '图库', nav_discover: '在线发现', nav_monitors: '显示器', nav_settings: '设置',
+        search_placeholder: '搜索标题或类型...', add_file: '添加文件',
+        apply_desktop: '应用到桌面', reapply_to: '重新应用到', details_btn: '配置与详情',
+        pause_desktop: '暂停桌面', resume_desktop: '恢复桌面', next_wp: '下一张', stop_all: '停止',
+        active_on: '运行于', paused_manual: '已手动暂停', preview_selected: '当前预览',
+        smart_muted: '智能静音', all_tab: '全部', fav_tab: '收藏', shader: '着色器', video: '视频',
+        web: '网页', image: '图片', sort: '排序', recent: '最新', name_az: '名称 A-Z', resolution: '分辨率',
+        grid: '网格', list: '列表', apply: '应用', detail: '详情', favorite: '收藏',
+        empty_title: '当前视图暂无壁纸', empty_desc: '更改筛选条件，或直接拖放本地文件（.mp4, .webm, .html, .zip, .pkg, .wgsl, 图片）到此窗口。',
+        show_all: '显示全部', import_path_btn: '通过路径导入', storage: '存储占用', displays: '屏幕',
+        monitors_unit: '台显示器', mpv_active: '已就绪', mpv_missing: '未找到',
+        mon_title: '显示器', mon_sub: '实时 Windows 多屏布局及各屏幕当前壁纸。',
+        mon_active_for: '当前屏幕壁纸：', mon_none: '无（Windows 默认桌面）', mon_updated: '显示器壁纸已更新。',
+        set_title: '设置', set_sub: '保存到 %APPDATA%\\Rust-WPP\\config.json 并立即生效。',
+        sec_lang_sys: '语言与系统', lang_title: '界面语言', lang_desc: '应用于图库界面、系统托盘菜单及提示信息。',
+        run_startup: '随 Windows 自动启动', run_startup_desc: '开机最小化至托盘，等待桌面外壳就绪后自动恢复壁纸。',
+        close_tray: '关闭窗口至系统托盘', close_tray_desc: '关闭窗口时彻底释放 WebView2（0 MB 浏览器内存），同时保持壁纸运行。',
+        reduce_motion: '减少界面动画', reduce_motion_desc: '关闭界面过渡动画。',
+        sec_playlist: '播放列表与日夜定时',
+        pl_enable: '自动轮换播放列表', pl_desc: '按设定时间自动切换壁纸。',
+        pl_interval: '切换间隔', pl_shuffle: '随机顺序', pl_shuffle_desc: '每次切换随机选择壁纸。',
+        pl_pick_label: '包含的壁纸（留空则轮换整个图库）：',
+        dn_enable: '日夜定时切换', dn_desc: '按 Windows 本地时间自动切换日间/夜间壁纸（优先级高于播放列表）。',
+        dn_day_hour: '白天开始时间 (0-23)', dn_night_hour: '夜间开始时间 (0-23)',
+        dn_day_wp: '日间壁纸', dn_night_wp: '夜间壁纸',
+        sec_perf: '性能与智能游戏优化',
+        igpu_first: '优先使用核显（省电）', igpu_desc: '保持笔记本独显休眠在 0%。',
+        fps_limit: '着色器帧率上限', fps_desc: '限制 WGSL GPU 着色器帧率以降低功耗。',
+        smart_mute: '智能音频静音 (WASAPI)', smart_mute_desc: '当其他应用（如浏览器、音乐、游戏）播放声音时自动静音壁纸音频。',
+        downscale_4k: '导入时将 4K 视频转为 1080p', downscale_4k_desc: '导入时调用 FFmpeg 降采样，在 1080p 屏幕上将内存从 ~90 MB 降至 ~25 MB。',
+        sec_rules: '按应用规则 (Per-App Rules)', rules_desc: '指定前台程序运行时的专属动作。',
+        rule_add: '添加规则', rule_stop: '停止并释放全部内存 (~5 MB)', rule_pause: '暂停', rule_keep: '保持运行', rule_remove: '删除',
+        sec_hotkeys: '全局快捷键', hk_enable: '启用全局快捷键', hk_desc: '在 Windows 任意界面快速控制壁纸。',
+        hk_pause: '暂停 / 恢复快捷键', hk_next: '下一张壁纸快捷键', hk_save: '保存快捷键',
+        sec_autopause: '自动暂停规则',
+        ap_fs: '全屏应用运行时', ap_fs_desc: '运行全屏游戏或视频时暂停渲染。',
+        ap_max: '窗口最大化时', ap_max_desc: '有应用窗口最大化覆盖桌面时暂停壁纸。',
+        ap_bat: '使用电池供电时', ap_bat_desc: '拔掉电源时自动暂停壁纸。',
+        ap_lock: '锁屏时', ap_lock_desc: 'Windows 锁定屏幕时停止渲染。',
+        sec_storage: '应用存储 (library/)', storage_folder: '托管壁纸存储目录', open_folder: '打开目录',
+        storage_empty: '应用目录中尚未存储上传的壁纸。',
+        stored_in_app: '已存入应用目录（可安全删除原下载文件）', external_link: '外部文件链接（尚未复制到应用）',
+        builtin_file: '内置于应用目录', builtin_tag: '内置', external_tag: '外部',
+        copy_to_app: '复制到应用', reveal_file: '查看文件', perm_delete: '永久删除',
+        confirm_delete: '再次点击确认删除', hide_btn: '隐藏', fav_add: '收藏', fav_rem: '取消收藏',
+        on: '开启', off: '关闭', target_mon: '目标显示器', all_mons: '所有显示器', fit_mode: '缩放模式',
+        fit_cover: '填充 (Cover)', fit_contain: '适应 (Contain)', fit_stretch: '拉伸 (Stretch)',
+        speed: '播放速度', volume: '音量', type_k: '类型', res_k: '分辨率', fps_k: '帧率', ratio_k: '比例',
+        disc_title: '在线发现壁纸', disc_sub: 'Wallhaven 提供高清/4K 静态图片（非动态视频）。可一键下载并应用到桌面，或直接将动态 .mp4、.gif、HTML、.pkg 文件拖放到此窗口。',
+        disc_static_badge: '静态图片', disc_dl_apply: '下载并应用', disc_save: '保存',
+        disc_search: '搜索 Wallhaven（如 cyberpunk, forest, minimal）...', disc_go: '搜索', disc_download: '下载并添加',
+        disc_downloading: '正在下载...', disc_prev: '上一页', disc_next: '下一页', disc_loading: '正在加载 Wallhaven 图库...',
+        drag_hint: '提示：可直接拖放 .mp4、.gif、.html、.zip、.pkg 或图片到此窗口导入',
+        path_modal_title: '从本地路径或网址导入', path_modal_label: '本地路径（视频, .gif, .html, .zip, .pkg, project.json, .wgsl, 图片）或 https:// 网址',
+        cancel: '取消', import_btn: '导入', drop_title: '松开文件即可导入 Rust-WPP',
+        drop_sub: '支持视频、.gif、.html、.zip、.pkg、project.json、.wgsl 和图片',
+        toast_applied: '已应用到桌面。', toast_stopped: '桌面壁纸已停止。', toast_saved: '设置已保存。',
+        toast_added: '已添加到图库。', toast_deleted: '已永久删除', toast_freed: '已释放',
+        toast_dropped: '个文件已导入图库。',
+        builtins: {
+          'copper-dunes': ['铜色沙丘', '实时 WGSL GPU 着色器：暖陶土与黑曜石色泽的黄昏沙丘线条。'],
+          'alpine-mist': ['高山松雾', '实时 WGSL GPU 着色器：层叠冷杉与晨雾漫向雪峰。'],
+          'glass-waves': ['铜色折射玻璃', '实时 WGSL GPU 着色器：烟熏玻璃与磨砂铜边缘光影。'],
+          'kyoto-rain': ['京都夜雨', '暮蓝细雨中琥珀灯笼映照下的传统木巷与湿润石板。'],
+          'basalt-coast': ['冰岛玄武岩海岸', '俯瞰薄雾缭绕的黑色火山岩悬崖。'],
+          'orbital-eclipse': ['轨道地平线', '低轨俯瞰地球大气弧线与深空之上的琥珀晨光。']
+        }
+      },
+      tr: {
+        nav_gallery: 'Galeri', nav_discover: 'Keşfet', nav_monitors: 'Monitörler', nav_settings: 'Ayarlar',
+        search_placeholder: 'Başlık veya tür ara...', add_file: 'Dosya ekle',
+        apply_desktop: 'Masaüstüne Uygula', reapply_to: 'Tekrar uygula:', details_btn: 'Ayarla & detay',
+        pause_desktop: 'Masaüstünü duraklat', resume_desktop: 'Sürdür', next_wp: 'Sonraki', stop_all: 'Durdur',
+        active_on: 'Aktif:', paused_manual: 'Manuel duraklatıldı', preview_selected: 'Seçili önizleme',
+        smart_muted: 'Akıllı sessiz', all_tab: 'Tümü', fav_tab: 'Favoriler', shader: 'Shader', video: 'Video',
+        web: 'Web', image: 'Görsel', sort: 'Sırala', recent: 'En yeni', name_az: 'Ad A-Z', resolution: 'Çözünürlük',
+        grid: 'Izgara', list: 'Liste', apply: 'Uygula', detail: 'Detay', favorite: 'Favori',
+        empty_title: 'Bu görünümde duvar kağıdı yok', empty_desc: 'Filtreyi değiştirin veya dosyaları (.mp4, .webm, .html, .zip, .pkg, .wgsl, görsel) buraya sürükleyip bırakın.',
+        show_all: 'Tümünü göster', import_path_btn: 'Yoldan içe aktar', storage: 'Depolama', displays: 'Ekran',
+        monitors_unit: 'monitör', mpv_active: 'Aktif', mpv_missing: 'Eksik',
+        mon_title: 'Monitörler', mon_sub: 'Canlı Windows ekran düzeni ve her ekrandaki duvar kağıdı.',
+        mon_active_for: 'Aktif duvar kağıdı:', mon_none: 'Yok (Windows varsayılanı)', mon_updated: 'Monitör duvar kağıdı güncellendi.',
+        set_title: 'Ayarlar', set_sub: '%APPDATA%\\Rust-WPP\\config.json içine kaydedilir ve hemen uygulanır.',
+        sec_lang_sys: 'Dil & sistem', lang_title: 'Arayüz dili', lang_desc: 'Galeri arayüzü, Sistem Tepsisi menüsü ve bildirimlere uygulanır.',
+        run_startup: 'Windows başlangıcında çalıştır', run_startup_desc: 'Tepside başlar ve duvar kağıdını geri yüklemeden önce Explorer kabuğunu bekler.',
+        close_tray: 'Sistem tepsisine kapat', close_tray_desc: 'Pencere kapandığında WebView2 belleğini sıfırlar (0 MB) ve duvar kağıdını açık tutar.',
+        reduce_motion: 'Arayüz animasyonlarını azalt', reduce_motion_desc: 'Arayüz geçişlerini kapatır.',
+        sec_playlist: 'Oynatma Listesi & Gündüz/Gece',
+        pl_enable: 'Otomatik duvar kağıdı döngüsü', pl_desc: 'Belirli aralıklarla duvar kağıdını değiştirir.',
+        pl_interval: 'Değişim aralığı', pl_shuffle: 'Karışık sıra', pl_shuffle_desc: 'Her değişimde rastgele duvar kağıdı seçer.',
+        pl_pick_label: 'Listedeki duvar kağıtları (tüm kütüphane için boş bırakın):',
+        dn_enable: 'Gündüz / Gece zamanlayıcısı', dn_desc: 'Windows saatine göre gündüz ve gece duvar kağıdını otomatik değiştirir.',
+        dn_day_hour: 'Gündüz başlangıcı (0-23)', dn_night_hour: 'Gece başlangıcı (0-23)',
+        dn_day_wp: 'Gündüz duvar kağıdı', dn_night_wp: 'Gece duvar kağıdı',
+        sec_perf: 'Performans & akıllı oyun',
+        igpu_first: 'iGPU öncelikli (Güç tasarrufu)', igpu_desc: 'Harici dizüstü GPU yükünü %0 tutar.',
+        fps_limit: 'Shader kare hızı sınırı', fps_desc: 'WGSL GPU shader FPS değerini sınırlar.',
+        smart_mute: 'Akıllı Ses Kısma (WASAPI)', smart_mute_desc: 'Başka bir uygulama (YouTube, Spotify, oyun) ses çalarken duvar kağıdı sesini otomatik kapatır.',
+        downscale_4k: 'İçe aktarırken 4K videoları 1080p yap', downscale_4k_desc: 'FFmpeg ile 1080p ekranlarda 4K video RAM kullanımını ~90 MB yerine ~25 MB seviyesine düşürür.',
+        sec_rules: 'Uygulama Kuralları (Per-App Rules)', rules_desc: 'Belirli bir uygulama ön plandayken özel davranış uygular.',
+        rule_add: 'Kural ekle', rule_stop: 'Durdur & RAM boşalt (~5 MB)', rule_pause: 'Duraklat', rule_keep: 'Oynatmaya devam', rule_remove: 'Kaldır',
+        sec_hotkeys: 'Genel Kısayollar', hk_enable: 'Genel klavye kısayollarını aç', hk_desc: 'Windows içinde her yerden kontrol edin.',
+        hk_pause: 'Duraklat / Sürdür kısayolu', hk_next: 'Sonraki duvar kağıdı kısayolu', hk_save: 'Kısayolları kaydet',
+        sec_autopause: 'Otomatik duraklatma',
+        ap_fs: 'Tam ekran uygulama açıkken', ap_fs_desc: 'Tam ekran oyun veya video oynarken render durur.',
+        ap_max: 'Pencere büyütüldüğünde', ap_max_desc: 'Büyütülmüş pencere masaüstünü kaplarken duraklatır.',
+        ap_bat: 'Pil modundayken', ap_bat_desc: 'Şarj kablosu çıkarıldığında otomatik duraklatır.',
+        ap_lock: 'Ekran kilitliyken', ap_lock_desc: 'Windows kilitliyken render durur.',
+        sec_storage: 'Uygulama depolaması (library/)', storage_folder: 'Yönetilen duvar kağıdı klasörü', open_folder: 'Klasörü aç',
+        storage_empty: 'Uygulama klasöründe henüz yüklenen duvar kağıdı yok.',
+        stored_in_app: 'Uygulamada saklı (indirilen dosya silinebilir)', external_link: 'Harici dosya (henüz kopyalanmadı)',
+        builtin_file: 'Uygulama klasöründe yerleşik', builtin_tag: 'Yerleşik', external_tag: 'Harici',
+        copy_to_app: 'Uygulamaya kopyala', reveal_file: 'Dosyayı göster', perm_delete: 'Kalıcı olarak sil',
+        confirm_delete: 'Silmek için tekrar tıklayın', hide_btn: 'Gizle', fav_add: 'Favorilere ekle', fav_rem: 'Favoriden çıkar',
+        on: 'Açık', off: 'Kapalı', target_mon: 'Hedef monitör', all_mons: 'Tüm monitörler', fit_mode: 'Sığdırma modu',
+        fit_cover: 'Kapla (Cover)', fit_contain: 'Sığdır (Contain)', fit_stretch: 'Uzat (Stretch)',
+        speed: 'Hız', volume: 'Ses düzeyi', type_k: 'Tür', res_k: 'Çözünürlük', fps_k: 'Kare hızı', ratio_k: 'En-boy oranı',
+        disc_title: 'Çevrimiçi Duvar Kağıtlarını Keşfet', disc_sub: 'Wallhaven yüksek çözünürlüklü sabit görseller (hareketli video değil) sunar. Tek tıkla indirip uygulayın veya kendi hareketli .mp4, .gif, HTML, .pkg dosyalarınızı doğrudan bu pencereye sürükleyin.',
+        disc_static_badge: 'Sabit Görsel', disc_dl_apply: 'İndir & Uygula', disc_save: 'Kaydet',
+        disc_search: 'Wallhaven ara (örn. cyberpunk, forest, minimal)...', disc_go: 'Ara', disc_download: 'İndir & Ekle',
+        disc_downloading: 'İndiriliyor...', disc_prev: 'Önceki', disc_next: 'Sonraki sayfa', disc_loading: 'Wallhaven galerisi yükleniyor...',
+        drag_hint: 'İpucu: .mp4, .gif, .html, .zip, .pkg veya görsel dosyalarını doğrudan bu pencereye sürükleyip bırakın',
+        path_modal_title: 'Yerel yol veya URL içe aktar', path_modal_label: 'Yerel yol (video, .gif, .html, .zip, .pkg, project.json, .wgsl, görsel) veya https:// URL',
+        cancel: 'İptal', import_btn: 'İçe aktar', drop_title: 'Rust-WPP içine aktarmak için bırakın',
+        drop_sub: 'Video, .gif, .html, .zip, .pkg, project.json, .wgsl ve görseller desteklenir',
+        toast_applied: 'masaüstüne uygulandı.', toast_stopped: 'Masaüstü duvar kağıdı durduruldu.', toast_saved: 'Ayarlar kaydedildi.',
+        toast_added: 'kütüphaneye eklendi.', toast_deleted: 'kalıcı olarak silindi', toast_freed: 'boşaltıldı',
+        toast_dropped: 'dosya kütüphaneye aktarıldı.',
+        builtins: {
+          'copper-dunes': ['Bakır Kumullar', 'Gerçek zamanlı WGSL GPU shader: terakota ve obsidiyen tonlarında gün batımı kumulları.'],
+          'alpine-mist': ['Alp Sisi', 'Gerçek zamanlı WGSL GPU shader: koyu çam katmanları ve karlı zirvelere uzanan sabah sisi.'],
+          'glass-waves': ['Bakır Cam Dalgaları', 'Gerçek zamanlı WGSL GPU shader: füme cam katmanları ve buzlu bakır kenar kırılımı.'],
+          'kyoto-rain': ['Kyoto Yağmuru', 'Mavi alacakaranlıkta kehribar fenerler ve ıslak taş yansımalarıyla geleneksel sokak.'],
+          'basalt-coast': ['İzlanda Bazalt Kıyısı', 'Alacakaranlıkta gümüş sisle sarılı siyah volkanik kayalıklar.'],
+          'orbital-eclipse': ['Yörünge Ufku', 'Alçak yörüngeden Dünya atmosferi eğrisi ve derin uzay üzerinde ince kehribar şafak çizgisi.']
+        }
+      }
+    };
+
     const ui = {
       nav: 'gallery',
       filter: 'all',
@@ -841,23 +1113,73 @@
       layout: 'grid',
       selectedId: null,
       selectedMonitor: null,
-      heroPaused: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-      backend: null
+      backend: null,
+      onlineQuery: '',
+      onlinePage: 1,
+      onlineItems: null,
+      onlineLoading: false,
+      onlineError: '',
+      onlineDownloaded: {}
     };
 
     const mainContent = document.getElementById('mainContent');
     const detailSheet = document.getElementById('detailSheet');
     const sheetBackdrop = document.getElementById('sheetBackdrop');
     const pathModal = document.getElementById('pathModal');
+    const dropOverlay = document.getElementById('dropOverlay');
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
     let lastFocus = null;
+
+    function curLang() {
+      const l = ui.backend && ui.backend.config && ui.backend.config.settings ? ui.backend.config.settings.language : 'en';
+      return I18N[l] ? l : 'en';
+    }
+
+    function t(key) {
+      const dict = I18N[curLang()] || I18N.en;
+      return dict[key] !== undefined ? dict[key] : (I18N.en[key] || key);
+    }
+
+    function itemTitle(item) {
+      if (!item) return '';
+      if (item.builtin) {
+        const b = (I18N[curLang()] || I18N.en).builtins;
+        if (b && b[item.id]) return b[item.id][0];
+      }
+      return item.title;
+    }
+
+    function itemDesc(item) {
+      if (!item) return '';
+      if (item.builtin) {
+        const b = (I18N[curLang()] || I18N.en).builtins;
+        if (b && b[item.id]) return b[item.id][1];
+      }
+      return item.desc;
+    }
+
+    function applyStaticChromeTranslations() {
+      document.documentElement.lang = curLang();
+      document.getElementById('navGallery').textContent = t('nav_gallery');
+      document.getElementById('navDiscover').textContent = t('nav_discover');
+      document.getElementById('navMonitors').textContent = t('nav_monitors');
+      document.getElementById('navSettings').textContent = t('nav_settings');
+      document.getElementById('searchInput').placeholder = t('search_placeholder');
+      document.getElementById('pickFileBtn').textContent = t('add_file');
+      document.getElementById('pathModalTitle').textContent = t('path_modal_title');
+      document.getElementById('pathInputLabel').textContent = t('path_modal_label');
+      document.getElementById('cancelPathBtn').textContent = t('cancel');
+      document.getElementById('submitPathBtn').textContent = t('import_btn');
+      document.getElementById('dropTitle').textContent = t('drop_title');
+      document.getElementById('dropSub').textContent = t('drop_sub');
+    }
 
     function showToast(msg) {
       toastEl.textContent = msg;
       toastEl.hidden = false;
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
+      toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2800);
     }
 
     function escHtml(v) {
@@ -877,11 +1199,11 @@
       return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
     }
 
-    function typeLabel(t) {
-      if (t === 'video') return 'Video';
-      if (t === 'web') return 'Web';
-      if (t === 'image') return 'Gambar';
-      return 'Shader';
+    function typeLabel(tp) {
+      if (tp === 'video') return t('video');
+      if (tp === 'web') return t('web');
+      if (tp === 'image') return t('image');
+      return t('shader');
     }
 
     async function api(url, payload) {
@@ -890,7 +1212,7 @@
         : { method: 'GET' };
       const res = await fetch(url, opts);
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Permintaan gagal');
+      if (!res.ok) throw new Error(data.error || 'Request failed');
       return data;
     }
 
@@ -916,9 +1238,9 @@
     function renderCompactMedia(item) {
       if (!item) return '';
       if (item.type === 'web' && !hasCustomWebThumb(item)) {
-        return `<iframe class="card-web-frame" src="${escHtml(webPreviewUrl(item))}" title="${escHtml(item.title)}" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>`;
+        return `<iframe class="card-web-frame" src="${escHtml(webPreviewUrl(item))}" title="${escHtml(itemTitle(item))}" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>`;
       }
-      return `<img src="${escHtml(cardThumbUrl(item.thumb))}" alt="${escHtml(item.title)}" width="480" height="270" loading="lazy">`;
+      return `<img src="${escHtml(cardThumbUrl(item.thumb))}" alt="${escHtml(itemTitle(item))}" width="480" height="270" loading="lazy">`;
     }
 
     function scaleWebFrames() {
@@ -926,9 +1248,7 @@
         const box = frame.parentElement;
         if (!box) return;
         const w = box.clientWidth;
-        if (w > 0) {
-          frame.style.transform = `scale(${w / 1280})`;
-        }
+        if (w > 0) frame.style.transform = `scale(${w / 1280})`;
       });
     }
 
@@ -937,7 +1257,6 @@
       if (!item || item.type !== 'web' || hasCustomWebThumb(item) || capturedThumbIds.has(item.id)) return;
       if (item.source_path && (item.source_path.startsWith('http://') || item.source_path.startsWith('https://'))) return;
       capturedThumbIds.add(item.id);
-
       const attemptCapture = () => {
         try {
           const doc = iframe.contentDocument;
@@ -945,7 +1264,6 @@
           if (!doc || !win) return;
           const canvases = Array.from(doc.querySelectorAll('canvas'));
           const targetCanvas = canvases.find(c => c.width >= 64 && c.height >= 64);
-
           const uploadCanvas = (srcEl, sw, sh) => {
             const out = document.createElement('canvas');
             out.width = 480;
@@ -968,22 +1286,16 @@
                 if (target) {
                   target.thumb = res.thumb;
                   lastStateSig = '';
-                  renderGallery();
+                  if (ui.nav === 'gallery') renderGallery();
                 }
               }
             }).catch(() => {});
             return true;
           };
-
           if (targetCanvas) {
-            win.requestAnimationFrame(() => {
-              try {
-                uploadCanvas(targetCanvas, targetCanvas.width, targetCanvas.height);
-              } catch (_) {}
-            });
+            win.requestAnimationFrame(() => { try { uploadCanvas(targetCanvas, targetCanvas.width, targetCanvas.height); } catch (_) {} });
             return;
           }
-
           const imgs = Array.from(doc.querySelectorAll('img')).filter(im => im.complete && im.naturalWidth >= 100);
           if (imgs.length > 0) {
             imgs.sort((a, b) => (b.naturalWidth * b.naturalHeight) - (a.naturalWidth * a.naturalHeight));
@@ -991,11 +1303,22 @@
           }
         } catch (_) {}
       };
-
-      iframe.addEventListener('load', () => {
-        setTimeout(attemptCapture, 950);
-      }, { once: true });
+      iframe.addEventListener('load', () => { setTimeout(attemptCapture, 950); }, { once: true });
     }
+
+    window.__onDragState = (active) => {
+      dropOverlay.hidden = !active;
+    };
+
+    window.__onDropImported = async (count, firstId) => {
+      dropOverlay.hidden = true;
+      if (count > 0) {
+        if (firstId) ui.selectedId = firstId;
+        ui.nav = 'gallery';
+        await refreshState(true);
+        showToast(`${count} ${t('toast_dropped')}`);
+      }
+    };
 
     let lastStateSig = '';
     async function refreshState(force = true) {
@@ -1008,6 +1331,7 @@
         const cfg = ui.backend.config;
         document.documentElement.setAttribute('data-theme', cfg.settings.theme || 'dark');
         document.body.classList.toggle('reduce-motion', !!cfg.settings.reduce_motion);
+        applyStaticChromeTranslations();
         if (!ui.selectedId || !cfg.items.some(i => i.id === ui.selectedId)) {
           const firstAssigned = Object.values(cfg.assignments)[0];
           ui.selectedId = firstAssigned || (cfg.items[0] ? cfg.items[0].id : null);
@@ -1019,9 +1343,9 @@
       } catch (err) {
         mainContent.innerHTML = `
           <div class="state-box" role="alert">
-            <h3>Gagal terhubung ke layanan Rust-WPP</h3>
+            <h3>Failed connecting to Rust-WPP</h3>
             <p>${escHtml(err.message)}</p>
-            <button type="button" class="btn btn-secondary" id="retryConnectBtn">Coba lagi</button>
+            <button type="button" class="btn btn-secondary" id="retryConnectBtn">Retry</button>
           </div>
         `;
         const retryBtn = document.getElementById('retryConnectBtn');
@@ -1049,12 +1373,12 @@
       const q = ui.search.trim().toLowerCase();
       if (q) {
         list = list.filter(i =>
-          i.title.toLowerCase().includes(q) ||
+          itemTitle(i).toLowerCase().includes(q) ||
           i.type.toLowerCase().includes(q) ||
-          i.desc.toLowerCase().includes(q)
+          itemDesc(i).toLowerCase().includes(q)
         );
       }
-      if (ui.sort === 'name') list.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+      if (ui.sort === 'name') list.sort((a, b) => itemTitle(a).localeCompare(itemTitle(b)));
       else if (ui.sort === 'res') list.sort((a, b) => b.res_rank - a.res_rank || b.added_order - a.added_order);
       else list.sort((a, b) => b.added_order - a.added_order);
       return list;
@@ -1066,7 +1390,7 @@
       if (cfg.monitor_mode === 'span' || cfg.monitor_mode === 'clone') {
         const primary = mons[0];
         if (primary && cfg.assignments[primary.id] === itemId) {
-          return cfg.monitor_mode === 'span' ? 'Span' : 'Semua layar';
+          return cfg.monitor_mode === 'span' ? 'Span' : t('all_mons');
         }
         return '';
       }
@@ -1085,25 +1409,29 @@
       applyAmbient(hero);
       const list = getFilteredItems();
       const heroBadge = hero ? assignedMonitorsFor(hero.id) : '';
-      const paused = ui.backend.global_paused || ui.backend.auto_paused;
+      const paused = ui.backend.global_paused || ui.backend.auto_paused || ui.backend.app_stopped;
+
+      let statusLabel = t('preview_selected');
+      if (paused) statusLabel = ui.backend.pause_reason || t('paused_manual');
+      else if (heroBadge) statusLabel = `${t('active_on')} ${heroBadge}${ui.backend.smart_muted ? ' (' + t('smart_muted') + ')' : ''}`;
 
       const heroMediaHtml = hero
         ? (hero.type === 'web'
-            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="${escHtml(webPreviewUrl(hero))}" title="${escHtml(hero.title)}" sandbox="allow-scripts allow-same-origin"></iframe>`
-            : `<img class="hero-img" src="${escHtml(hero.thumb)}" alt="${escHtml(hero.title)}" width="1600" height="900" fetchpriority="high">`)
+            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="${escHtml(webPreviewUrl(hero))}" title="${escHtml(itemTitle(hero))}" sandbox="allow-scripts allow-same-origin"></iframe>`
+            : `<img class="hero-img" src="${escHtml(hero.thumb)}" alt="${escHtml(itemTitle(hero))}" width="1600" height="900" fetchpriority="high">`)
         : '';
 
       const heroHtml = hero ? `
-        <section class="hero-stage ${(ui.heroPaused || paused) ? '' : 'is-playing'}" aria-label="Sorotan wallpaper terpilih">
+        <section class="hero-stage" aria-label="Selected wallpaper showcase">
           ${heroMediaHtml}
           <div class="hero-scrim" aria-hidden="true"></div>
           <div class="hero-content">
             <span class="hero-status">
               <span class="status-dot ${heroBadge && !paused ? '' : 'paused'}" aria-hidden="true"></span>
-              ${escHtml(paused ? (ui.backend.pause_reason || 'Dijeda manual') : heroBadge ? ('Aktif di ' + heroBadge) : 'Pratinjau terpilih')}
+              ${escHtml(statusLabel)}
             </span>
-            <h1 class="hero-title">${escHtml(hero.title)}</h1>
-            <p class="hero-desc">${escHtml(hero.desc)}</p>
+            <h1 class="hero-title">${escHtml(itemTitle(hero))}</h1>
+            <p class="hero-desc">${escHtml(itemDesc(hero))}</p>
             <div class="hero-specs">
               <span>${typeLabel(hero.type)}</span>
               <span>${escHtml(hero.res)}</span>
@@ -1112,54 +1440,56 @@
             </div>
             <div class="hero-actions">
               <button type="button" class="btn btn-primary" id="heroApplyBtn">
-                ${escHtml(heroBadge ? 'Terapkan ulang ke ' + (mons[0] ? mons[0].label : 'Monitor 1') : 'Terapkan ke Desktop')}
+                ${escHtml(heroBadge ? t('reapply_to') + ' ' + (mons[0] ? mons[0].label : 'Monitor 1') : t('apply_desktop'))}
               </button>
-              <button type="button" class="btn btn-hero-ghost" id="heroDetailBtn">Atur & detail</button>
+              <button type="button" class="btn btn-hero-ghost" id="heroDetailBtn">${t('details_btn')}</button>
               <button type="button" class="btn btn-hero-ghost" id="heroPauseBtn" aria-pressed="${ui.backend.global_paused}">
-                ${ui.backend.global_paused ? 'Putar desktop' : 'Jeda desktop'}
+                ${ui.backend.global_paused ? t('resume_desktop') : t('pause_desktop')}
               </button>
-              ${Object.keys(cfg.assignments).length > 0 ? `<button type="button" class="btn btn-hero-ghost" id="stopAllBtn">Hentikan</button>` : ''}
+              ${cfg.items.length > 1 ? `<button type="button" class="btn btn-hero-ghost" id="heroNextBtn">${t('next_wp')}</button>` : ''}
+              ${Object.keys(cfg.assignments).length > 0 ? `<button type="button" class="btn btn-hero-ghost" id="stopAllBtn">${t('stop_all')}</button>` : ''}
             </div>
           </div>
         </section>
       ` : '';
 
       const tabs = [
-        ['all', `Semua (${cfg.items.length})`],
-        ['favorites', `Favorit (${cfg.items.filter(i => i.fav).length})`],
-        ['shader', 'Shader'],
-        ['video', 'Video'],
-        ['web', 'Web'],
-        ['image', 'Gambar']
+        ['all', `${t('all_tab')} (${cfg.items.length})`],
+        ['favorites', `${t('fav_tab')} (${cfg.items.filter(i => i.fav).length})`],
+        ['shader', t('shader')],
+        ['video', t('video')],
+        ['web', t('web')],
+        ['image', t('image')]
       ];
 
       const gridHtml = list.length === 0 ? `
         <div class="state-box" role="status">
-          <h3>Tidak ada wallpaper di tampilan ini</h3>
-          <p>Ubah filter pencarian atau tambahkan file lokal (.mp4, .webm, .mkv, .html, .wgsl, .jpg, .png).</p>
-          <button type="button" class="btn btn-secondary" id="emptyResetBtn">${ui.filter !== 'all' || ui.search ? 'Tampilkan semua' : 'Tambah file'}</button>
+          <h3>${t('empty_title')}</h3>
+          <p>${t('empty_desc')}</p>
+          <button type="button" class="btn btn-secondary" id="emptyResetBtn">${ui.filter !== 'all' || ui.search ? t('show_all') : t('add_file')}</button>
         </div>
       ` : `
-        <section aria-label="Galeri wallpaper">
+        <section aria-label="Wallpaper gallery">
           <div class="gallery-grid ${ui.layout === 'list' ? 'list-view' : ''}">
             ${list.map(item => {
               const badge = assignedMonitorsFor(item.id);
+              const title = itemTitle(item);
               return `
                 <article class="card ${ui.selectedId === item.id ? 'is-selected' : ''}">
                   <div class="card-media">
-                    <button type="button" class="card-select-btn" data-select="${escHtml(item.id)}" aria-label="Pilih ${escHtml(item.title)}">
+                    <button type="button" class="card-select-btn" data-select="${escHtml(item.id)}" aria-label="${escHtml(title)}">
                       ${renderCompactMedia(item)}
                     </button>
                     ${badge ? `<span class="card-badge-top">${escHtml(badge)}</span>` : ''}
-                    ${item.fav ? `<span class="card-fav-top">Favorit</span>` : ''}
+                    ${item.fav ? `<span class="card-fav-top">${t('favorite')}</span>` : ''}
                     <div class="card-scrim-actions">
-                      <button type="button" class="card-action-btn primary" data-quick-apply="${escHtml(item.id)}">Terapkan</button>
-                      <button type="button" class="card-action-btn" data-open-detail="${escHtml(item.id)}">Detail</button>
+                      <button type="button" class="card-action-btn primary" data-quick-apply="${escHtml(item.id)}">${t('apply')}</button>
+                      <button type="button" class="card-action-btn" data-open-detail="${escHtml(item.id)}">${t('detail')}</button>
                     </div>
                   </div>
                   <div class="card-meta">
                     <div>
-                      <span class="card-title">${escHtml(item.title)}</span>
+                      <span class="card-title">${escHtml(title)}</span>
                       <span class="card-spec">${escHtml(item.res)} / ${item.fps} FPS</span>
                     </div>
                     <span class="type-tag">${typeLabel(item.type)}</span>
@@ -1174,27 +1504,28 @@
       mainContent.innerHTML = `
         ${ui.backend.last_error ? `<div class="error-banner" role="alert">${escHtml(ui.backend.last_error)}</div>` : ''}
         ${heroHtml}
-        <section class="engine-strip" aria-label="Status mesin render">
+        <section class="engine-strip" aria-label="Engine status">
           <span>GPU: <strong>${escHtml(ui.backend.gpu_adapter)}</strong></span>
-          <span>Video libmpv: <strong>${ui.backend.mpv_available ? 'Aktif' : 'Tidak ditemukan'}</strong></span>
-          <span>Layar: <strong>${mons.length} monitor</strong></span>
-          <span>Penyimpanan: <strong>${formatBytes(ui.backend.total_storage_bytes)}</strong></span>
-          <button type="button" class="btn btn-secondary" id="openPathModalBtn" style="min-height:30px; padding:0 10px; font-size:12px;">Impor lewat path</button>
+          <span>libmpv: <strong>${ui.backend.mpv_available ? t('mpv_active') : t('mpv_missing')}</strong></span>
+          <span>${t('displays')}: <strong>${mons.length} ${t('monitors_unit')}</strong></span>
+          <span>${t('storage')}: <strong>${formatBytes(ui.backend.total_storage_bytes)}</strong></span>
+          <span>${t('drag_hint')}</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="openPathModalBtn">${t('import_path_btn')}</button>
         </section>
-        <section class="filter-bar" aria-label="Filter dan pengurutan">
-          <div class="filter-tabs" role="group" aria-label="Kategori">
-            ${tabs.map(([k, lbl]) => `<button type="button" class="chip-tab" data-filter="${k}" aria-pressed="${ui.filter === k}">${lbl}</button>`).join('')}
+        <section class="filter-bar" aria-label="Filter and sort">
+          <div class="filter-tabs" role="group" aria-label="Category">
+            ${tabs.map(([k, lbl]) => `<button type="button" class="chip-tab" data-filter="${k}" aria-pressed="${ui.filter === k}">${escHtml(lbl)}</button>`).join('')}
           </div>
           <div class="filter-controls">
-            <label for="sortSelect">Urutkan</label>
+            <label for="sortSelect">${t('sort')}</label>
             <select id="sortSelect" class="field-select">
-              <option value="recent" ${ui.sort === 'recent' ? 'selected' : ''}>Terbaru</option>
-              <option value="name" ${ui.sort === 'name' ? 'selected' : ''}>Nama A-Z</option>
-              <option value="res" ${ui.sort === 'res' ? 'selected' : ''}>Resolusi</option>
+              <option value="recent" ${ui.sort === 'recent' ? 'selected' : ''}>${t('recent')}</option>
+              <option value="name" ${ui.sort === 'name' ? 'selected' : ''}>${t('name_az')}</option>
+              <option value="res" ${ui.sort === 'res' ? 'selected' : ''}>${t('resolution')}</option>
             </select>
-            <div class="segmented" role="group" aria-label="Mode tampilan">
-              <button type="button" class="seg-btn" id="gridBtn" aria-pressed="${ui.layout === 'grid'}">Grid</button>
-              <button type="button" class="seg-btn" id="listBtn" aria-pressed="${ui.layout === 'list'}">Daftar</button>
+            <div class="segmented" role="group" aria-label="Layout mode">
+              <button type="button" class="seg-btn" id="gridBtn" aria-pressed="${ui.layout === 'grid'}">${t('grid')}</button>
+              <button type="button" class="seg-btn" id="listBtn" aria-pressed="${ui.layout === 'list'}">${t('list')}</button>
             </div>
           </div>
         </section>
@@ -1205,29 +1536,35 @@
         document.getElementById('heroApplyBtn').addEventListener('click', async () => {
           await api('/api/apply', { item_id: hero.id, target: primaryId });
           await refreshState();
-          showToast(`${hero.title} diterapkan ke desktop.`);
+          showToast(`${itemTitle(hero)} ${t('toast_applied')}`);
         });
         document.getElementById('heroDetailBtn').addEventListener('click', (e) => openDetailSheet(hero.id, e.currentTarget));
         document.getElementById('heroPauseBtn').addEventListener('click', async () => {
           await api('/api/pause', {});
           await refreshState();
         });
+        const nextBtn = document.getElementById('heroNextBtn');
+        if (nextBtn) {
+          nextBtn.addEventListener('click', async () => {
+            const res = await api('/api/next', {});
+            if (res && res.item_id) ui.selectedId = res.item_id;
+            await refreshState();
+          });
+        }
         const stopBtn = document.getElementById('stopAllBtn');
         if (stopBtn) {
           stopBtn.addEventListener('click', async () => {
             await api('/api/stop-all', {});
             await refreshState();
-            showToast('Wallpaper desktop dihentikan.');
+            showToast(t('toast_stopped'));
           });
         }
       }
 
       document.getElementById('openPathModalBtn').addEventListener('click', (e) => openPathModal(e.currentTarget));
-
       mainContent.querySelectorAll('[data-filter]').forEach(btn => {
         btn.addEventListener('click', () => { ui.filter = btn.dataset.filter; renderGallery(); });
       });
-
       document.getElementById('sortSelect').addEventListener('change', (e) => { ui.sort = e.target.value; renderGallery(); });
       document.getElementById('gridBtn').addEventListener('click', () => { ui.layout = 'grid'; renderGallery(); });
       document.getElementById('listBtn').addEventListener('click', () => { ui.layout = 'list'; renderGallery(); });
@@ -1261,7 +1598,7 @@
           await api('/api/apply', { item_id: id, target: primaryId });
           await refreshState();
           const it = ui.backend.config.items.find(i => i.id === id);
-          showToast(`${it ? it.title : 'Wallpaper'} diterapkan ke desktop.`);
+          showToast(`${it ? itemTitle(it) : 'Wallpaper'} ${t('toast_applied')}`);
         });
       });
 
@@ -1271,9 +1608,157 @@
 
       scaleWebFrames();
       const heroFrame = document.getElementById('heroWebFrame');
-      if (hero && heroFrame) {
-        tryCaptureWebThumb(hero, heroFrame);
+      if (hero && heroFrame) tryCaptureWebThumb(hero, heroFrame);
+    }
+
+    async function loadOnlineGallery(query, page) {
+      ui.onlineQuery = query;
+      ui.onlinePage = page;
+      ui.onlineLoading = true;
+      ui.onlineError = '';
+      renderDiscover();
+      try {
+        const res = await api(`/api/online/search?q=${encodeURIComponent(query)}&page=${page}`);
+        ui.onlineItems = res.items || [];
+      } catch (err) {
+        ui.onlineError = err.message;
+        ui.onlineItems = [];
+      } finally {
+        ui.onlineLoading = false;
+        if (ui.nav === 'discover') renderDiscover();
       }
+    }
+
+    function renderDiscover() {
+      if (ui.onlineItems === null && !ui.onlineLoading) {
+        loadOnlineGallery(ui.onlineQuery, ui.onlinePage);
+        return;
+      }
+      const presets = ['cyberpunk', 'landscape', 'minimal', 'anime', 'space', 'dark'];
+      const items = ui.onlineItems || [];
+      const mons = ui.backend ? ui.backend.monitors : [];
+      const primaryId = mons[0] ? mons[0].id : 'mon-1';
+
+      mainContent.innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>${t('disc_title')}</h1>
+            <p class="page-sub">${t('disc_sub')}</p>
+          </div>
+        </div>
+
+        <form id="onlineSearchForm" class="inline-form">
+          <input type="search" id="onlineQueryInput" class="field-input" style="max-width:420px;" value="${escHtml(ui.onlineQuery)}" placeholder="${escHtml(t('disc_search'))}">
+          <button type="submit" class="btn btn-primary">${t('disc_go')}</button>
+          <div class="filter-tabs">
+            ${presets.map(p => `<button type="button" class="chip-tab" data-preset="${p}" aria-pressed="${ui.onlineQuery === p}">${p}</button>`).join('')}
+          </div>
+        </form>
+
+        ${ui.onlineError ? `<div class="error-banner" role="alert">${escHtml(ui.onlineError)}</div>` : ''}
+
+        ${ui.onlineLoading ? `
+          <div class="state-box" role="status"><h3>${t('disc_loading')}</h3></div>
+        ` : items.length === 0 ? `
+          <div class="state-box" role="status"><h3>${t('empty_title')}</h3></div>
+        ` : `
+          <section aria-label="Online wallpapers">
+            <div class="gallery-grid">
+              ${items.map(it => {
+                const existingId = ui.onlineDownloaded[it.download_url];
+                return `
+                  <article class="card">
+                    <div class="card-media">
+                      <img src="${escHtml(it.thumb)}" alt="${escHtml(it.title)}" width="480" height="270" loading="lazy">
+                      <span class="card-badge-top">${t('disc_static_badge')}</span>
+                      <div class="card-scrim-actions" style="opacity:1; pointer-events:auto;">
+                        <span class="type-tag">${escHtml(it.resolution)}</span>
+                        <div style="display:flex; gap:6px;">
+                          ${existingId ? `
+                            <button type="button" class="card-action-btn primary" data-apply-existing="${escHtml(existingId)}">${t('apply')}</button>
+                          ` : `
+                            <button type="button" class="card-action-btn" data-dl-save="${escHtml(it.download_url)}" data-dl-title="${escHtml(it.title)}">${t('disc_save')}</button>
+                            <button type="button" class="card-action-btn primary" data-dl-apply="${escHtml(it.download_url)}" data-dl-title="${escHtml(it.title)}">${t('disc_dl_apply')}</button>
+                          `}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="card-meta">
+                      <div>
+                        <span class="card-title">${escHtml(it.title)}</span>
+                        <span class="card-spec">${escHtml(it.resolution)} / ${formatBytes(it.file_size)} / ${t('disc_static_badge')}</span>
+                      </div>
+                      <span class="type-tag">${escHtml(it.category)}</span>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          </section>
+          <div style="display:flex; justify-content:center; gap:10px;">
+            <button type="button" class="btn btn-secondary" id="discPrevBtn" ${ui.onlinePage <= 1 ? 'disabled' : ''}>${t('disc_prev')}</button>
+            <span class="spec-v" style="align-self:center;">Page ${ui.onlinePage}</span>
+            <button type="button" class="btn btn-secondary" id="discNextBtn">${t('disc_next')}</button>
+          </div>
+        `}
+      `;
+
+      document.getElementById('onlineSearchForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadOnlineGallery(document.getElementById('onlineQueryInput').value.trim(), 1);
+      });
+      mainContent.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('click', () => loadOnlineGallery(btn.dataset.preset, 1));
+      });
+      mainContent.querySelectorAll('[data-dl-save]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = t('disc_downloading');
+          try {
+            const url = btn.dataset.dlSave;
+            const added = await api('/api/online/download', { url, title: btn.dataset.dlTitle });
+            ui.onlineDownloaded[url] = added.id;
+            ui.selectedId = added.id;
+            await refreshState(true);
+            showToast(`${added.title} ${t('toast_added')}`);
+          } catch (err) {
+            showToast(err.message);
+            renderDiscover();
+          }
+        });
+      });
+      mainContent.querySelectorAll('[data-dl-apply]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = t('disc_downloading');
+          try {
+            const url = btn.dataset.dlApply;
+            const added = await api('/api/online/download', { url, title: btn.dataset.dlTitle });
+            ui.onlineDownloaded[url] = added.id;
+            ui.selectedId = added.id;
+            await api('/api/apply', { item_id: added.id, target: primaryId });
+            await refreshState(true);
+            showToast(`${added.title} ${t('toast_applied')}`);
+          } catch (err) {
+            showToast(err.message);
+            renderDiscover();
+          }
+        });
+      });
+      mainContent.querySelectorAll('[data-apply-existing]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.applyExisting;
+          ui.selectedId = id;
+          await api('/api/apply', { item_id: id, target: primaryId });
+          await refreshState(true);
+          const it = ui.backend.config.items.find(i => i.id === id);
+          showToast(`${it ? itemTitle(it) : 'Wallpaper'} ${t('toast_applied')}`);
+        });
+      });
+      const prevBtn = document.getElementById('discPrevBtn');
+      if (prevBtn) prevBtn.addEventListener('click', () => loadOnlineGallery(ui.onlineQuery, Math.max(1, ui.onlinePage - 1)));
+      const nextBtn = document.getElementById('discNextBtn');
+      if (nextBtn) nextBtn.addEventListener('click', () => loadOnlineGallery(ui.onlineQuery, ui.onlinePage + 1));
     }
 
     function renderMonitors() {
@@ -1288,17 +1773,17 @@
       mainContent.innerHTML = `
         <div class="page-head">
           <div>
-            <h1>Monitor</h1>
-            <p class="page-sub">Susunan nyata monitor Windows kamu dan wallpaper yang terpasang di tiap layar.</p>
+            <h1>${t('mon_title')}</h1>
+            <p class="page-sub">${t('mon_sub')}</p>
           </div>
-          <div class="segmented" role="group" aria-label="Mode tampilan multi-monitor">
+          <div class="segmented" role="group" aria-label="Multi-monitor mode">
             <button type="button" class="seg-btn" data-mode="per-monitor" aria-pressed="${cfg.monitor_mode === 'per-monitor'}">Per-Monitor</button>
             <button type="button" class="seg-btn" data-mode="clone" aria-pressed="${cfg.monitor_mode === 'clone'}">Clone</button>
             <button type="button" class="seg-btn" data-mode="span" aria-pressed="${cfg.monitor_mode === 'span'}">Span</button>
           </div>
         </div>
 
-        <section class="desk-stage" aria-label="Diagram monitor terhubung">
+        <section class="desk-stage" aria-label="Connected monitors">
           ${mons.map(m => {
             const assignedId = cfg.monitor_mode === 'clone' || cfg.monitor_mode === 'span'
               ? cfg.assignments[primaryId]
@@ -1306,12 +1791,10 @@
             const item = cfg.items.find(i => i.id === assignedId);
             return `
               <button type="button" class="monitor-unit ${m.is_primary ? '' : 'secondary'}" data-mon="${escHtml(m.id)}" aria-pressed="${selMon && selMon.id === m.id}">
-                <span class="monitor-bezel">
-                  ${item ? renderCompactMedia(item) : ''}
-                </span>
+                <span class="monitor-bezel">${item ? renderCompactMedia(item) : ''}</span>
                 <span class="monitor-stand" aria-hidden="true"></span>
                 <strong style="font-size:14.5px;">${escHtml(m.label)}</strong>
-                <span class="card-spec">${m.width}x${m.height} / ${escHtml(item ? item.title : 'Wallpaper bawaan Windows')}</span>
+                <span class="card-spec">${m.width}x${m.height} / ${escHtml(item ? itemTitle(item) : t('mon_none'))}</span>
               </button>
             `;
           }).join('')}
@@ -1321,13 +1804,13 @@
           <section class="settings-wrap" style="margin:0; max-width:none;">
             <div class="setting-row">
               <div>
-                <span class="setting-title">Wallpaper aktif untuk ${selMon.label}</span>
-                <span class="setting-desc">Perangkat ${selMon.device_name} (${selMon.width}x${selMon.height}).</span>
+                <span class="setting-title">${t('mon_active_for')} ${escHtml(selMon.label)}</span>
+                <span class="setting-desc">${escHtml(selMon.device_name)} (${selMon.width}x${selMon.height})</span>
               </div>
-              <label for="monWpSelect" class="sr-only">Pilih wallpaper</label>
+              <label for="monWpSelect" class="sr-only">Select wallpaper</label>
               <select id="monWpSelect" class="field-select">
-                <option value="">Tidak ada (Desktop bawaan)</option>
-                ${cfg.items.map(i => `<option value="${i.id}" ${curAssignedId === i.id ? 'selected' : ''}>${i.title}</option>`).join('')}
+                <option value="">${t('mon_none')}</option>
+                ${cfg.items.map(i => `<option value="${escHtml(i.id)}" ${curAssignedId === i.id ? 'selected' : ''}>${escHtml(itemTitle(i))}</option>`).join('')}
               </select>
             </div>
           </section>
@@ -1338,34 +1821,37 @@
         btn.addEventListener('click', async () => {
           await api('/api/monitors/mode', { mode: btn.dataset.mode });
           await refreshState();
-          showToast(`Mode multi-monitor diubah ke ${btn.dataset.mode}.`);
+          showToast(t('mon_updated'));
         });
       });
-
       mainContent.querySelectorAll('[data-mon]').forEach(btn => {
         btn.addEventListener('click', () => { ui.selectedMonitor = btn.dataset.mon; renderMonitors(); });
       });
-
       const sel = document.getElementById('monWpSelect');
       if (sel && selMon) {
         sel.addEventListener('change', async (e) => {
-          if (!e.target.value) {
-            await api('/api/stop-all', {});
-          } else {
+          if (!e.target.value) await api('/api/stop-all', {});
+          else {
             const target = (cfg.monitor_mode === 'clone' || cfg.monitor_mode === 'span') ? primaryId : selMon.id;
             await api('/api/apply', { item_id: e.target.value, target });
           }
           await refreshState();
-          showToast('Wallpaper monitor diperbarui.');
+          showToast(t('mon_updated'));
         });
       }
       scaleWebFrames();
     }
 
     function renderSettings() {
-      const s = ui.backend.config.settings;
-      const uploadedItems = ui.backend.config.items.filter(i => !i.builtin);
+      const cfg = ui.backend.config;
+      const s = cfg.settings;
+      const uploadedItems = cfg.items.filter(i => !i.builtin);
       const bytesMap = ui.backend.item_storage_bytes || {};
+      const pl = s.playlist || { enabled: false, interval_mins: 15, shuffle: false, item_ids: [] };
+      const sc = s.schedule || { enabled: false, day_start_hour: 7, night_start_hour: 19, day_item_id: null, night_item_id: null };
+      const hk = s.hotkeys || { enabled: true, pause_combo: 'Ctrl+Alt+P', next_combo: 'Ctrl+Alt+N' };
+      const rules = s.app_rules || [];
+
       const row = (k, title, desc) => `
         <div class="setting-row">
           <div>
@@ -1373,7 +1859,7 @@
             <span class="setting-desc">${desc}</span>
           </div>
           <button type="button" class="switch-btn" role="switch" data-setting="${k}" aria-checked="${s[k]}" aria-label="${title}">
-            ${s[k] ? 'Aktif' : 'Mati'}
+            ${s[k] ? t('on') : t('off')}
           </button>
         </div>
       `;
@@ -1382,22 +1868,193 @@
         <div class="settings-wrap">
           <div class="page-head">
             <div>
-              <h1>Pengaturan</h1>
-              <p class="page-sub">Disimpan permanen ke %APPDATA%\\Rust-WPP\\config.json dan langsung aktif.</p>
+              <h1>${t('set_title')}</h1>
+              <p class="page-sub">${t('set_sub')}</p>
             </div>
           </div>
 
-          <section class="settings-section" aria-label="Penyimpanan lokal aplikasi">
-            <h2>Penyimpanan aplikasi</h2>
+          <section class="settings-section" aria-label="Language and system">
+            <h2>${t('sec_lang_sys')}</h2>
             <div class="setting-row">
               <div>
-                <span class="setting-title">Folder penyimpanan wallpaper (${formatBytes(ui.backend.total_storage_bytes)})</span>
+                <span class="setting-title">${t('lang_title')}</span>
+                <span class="setting-desc">${t('lang_desc')}</span>
+              </div>
+              <label for="langSelect" class="sr-only">${t('lang_title')}</label>
+              <select id="langSelect" class="field-select">
+                <option value="en" ${s.language === 'en' ? 'selected' : ''}>English (Default)</option>
+                <option value="id" ${s.language === 'id' ? 'selected' : ''}>Bahasa Indonesia</option>
+                <option value="zh-CN" ${s.language === 'zh-CN' ? 'selected' : ''}>简体中文 (Mandarin)</option>
+                <option value="tr" ${s.language === 'tr' ? 'selected' : ''}>Türkçe (Turkish)</option>
+              </select>
+            </div>
+            ${row('run_startup', t('run_startup'), t('run_startup_desc'))}
+            ${row('close_to_tray', t('close_tray'), t('close_tray_desc'))}
+            ${row('reduce_motion', t('reduce_motion'), t('reduce_motion_desc'))}
+          </section>
+
+          <section class="settings-section" aria-label="Playlist and schedule">
+            <h2>${t('sec_playlist')}</h2>
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">${t('pl_enable')}</span>
+                <span class="setting-desc">${t('pl_desc')}</span>
+              </div>
+              <button type="button" class="switch-btn" role="switch" id="plEnableBtn" aria-checked="${pl.enabled}">
+                ${pl.enabled ? t('on') : t('off')}
+              </button>
+            </div>
+            <div class="setting-row">
+              <div><span class="setting-title">${t('pl_interval')}</span></div>
+              <select id="plIntervalSel" class="field-select">
+                <option value="5" ${pl.interval_mins === 5 ? 'selected' : ''}>5 min</option>
+                <option value="15" ${pl.interval_mins === 15 ? 'selected' : ''}>15 min</option>
+                <option value="30" ${pl.interval_mins === 30 ? 'selected' : ''}>30 min</option>
+                <option value="60" ${pl.interval_mins === 60 ? 'selected' : ''}>60 min</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">${t('pl_shuffle')}</span>
+                <span class="setting-desc">${t('pl_shuffle_desc')}</span>
+              </div>
+              <button type="button" class="switch-btn" role="switch" id="plShuffleBtn" aria-checked="${pl.shuffle}">
+                ${pl.shuffle ? t('on') : t('off')}
+              </button>
+            </div>
+            <div style="padding:12px 0; border-bottom:1px solid var(--border-hairline);">
+              <span class="setting-desc">${t('pl_pick_label')}</span>
+              <div class="playlist-picks">
+                ${cfg.items.map(it => {
+                  const picked = (pl.item_ids || []).includes(it.id);
+                  return `<button type="button" class="chip-tab" data-pl-item="${escHtml(it.id)}" aria-pressed="${picked}">${escHtml(itemTitle(it))}</button>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">${t('dn_enable')}</span>
+                <span class="setting-desc">${t('dn_desc')}</span>
+              </div>
+              <button type="button" class="switch-btn" role="switch" id="dnEnableBtn" aria-checked="${sc.enabled}">
+                ${sc.enabled ? t('on') : t('off')}
+              </button>
+            </div>
+            <div class="grid-2">
+              <div class="field-stack">
+                <label for="dnDayHour">${t('dn_day_hour')}</label>
+                <input type="number" id="dnDayHour" class="field-input" min="0" max="23" value="${sc.day_start_hour}">
+              </div>
+              <div class="field-stack">
+                <label for="dnNightHour">${t('dn_night_hour')}</label>
+                <input type="number" id="dnNightHour" class="field-input" min="0" max="23" value="${sc.night_start_hour}">
+              </div>
+              <div class="field-stack">
+                <label for="dnDayWp">${t('dn_day_wp')}</label>
+                <select id="dnDayWp" class="field-select">
+                  <option value="">--</option>
+                  ${cfg.items.map(i => `<option value="${escHtml(i.id)}" ${sc.day_item_id === i.id ? 'selected' : ''}>${escHtml(itemTitle(i))}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field-stack">
+                <label for="dnNightWp">${t('dn_night_wp')}</label>
+                <select id="dnNightWp" class="field-select">
+                  <option value="">--</option>
+                  ${cfg.items.map(i => `<option value="${escHtml(i.id)}" ${sc.night_item_id === i.id ? 'selected' : ''}>${escHtml(itemTitle(i))}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-section" aria-label="Performance">
+            <h2>${t('sec_perf')}</h2>
+            ${row('igpu_first', t('igpu_first'), t('igpu_desc'))}
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">${t('fps_limit')}</span>
+                <span class="setting-desc">${t('fps_desc')}</span>
+              </div>
+              <select id="fpsSelect" class="field-select">
+                <option value="30" ${s.fps_limit === 30 ? 'selected' : ''}>30 FPS</option>
+                <option value="60" ${s.fps_limit === 60 ? 'selected' : ''}>60 FPS</option>
+                <option value="120" ${s.fps_limit === 120 ? 'selected' : ''}>120 FPS</option>
+              </select>
+            </div>
+            ${row('smart_audio_mute', t('smart_mute'), t('smart_mute_desc'))}
+            ${row('downscale_4k_on_import', t('downscale_4k'), t('downscale_4k_desc'))}
+          </section>
+
+          <section class="settings-section" aria-label="Per-App Rules">
+            <h2>${t('sec_rules')}</h2>
+            <p class="setting-desc">${t('rules_desc')}</p>
+            <form id="appRuleForm" class="inline-form">
+              <input type="text" id="ruleExeInput" class="field-input" style="max-width:240px;" placeholder="valorant.exe, obs64.exe, blender.exe" required>
+              <select id="ruleActionSel" class="field-select">
+                <option value="stop">${t('rule_stop')}</option>
+                <option value="pause">${t('rule_pause')}</option>
+                <option value="keep">${t('rule_keep')}</option>
+              </select>
+              <button type="submit" class="btn btn-secondary">${t('rule_add')}</button>
+            </form>
+            ${rules.length > 0 ? `
+              <div class="storage-list">
+                ${rules.map((r, idx) => `
+                  <div class="storage-item">
+                    <div>
+                      <span class="setting-title" style="font-size:13.5px;">${escHtml(r.exe_name)}</span>
+                      <span class="setting-desc">${r.action === 'stop' ? t('rule_stop') : r.action === 'pause' ? t('rule_pause') : t('rule_keep')}</span>
+                    </div>
+                    <button type="button" class="btn btn-danger btn-sm" data-del-rule="${idx}">${t('rule_remove')}</button>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </section>
+
+          <section class="settings-section" aria-label="Global hotkeys">
+            <h2>${t('sec_hotkeys')}</h2>
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">${t('hk_enable')}</span>
+                <span class="setting-desc">${t('hk_desc')}</span>
+              </div>
+              <button type="button" class="switch-btn" role="switch" id="hkEnableBtn" aria-checked="${hk.enabled}">
+                ${hk.enabled ? t('on') : t('off')}
+              </button>
+            </div>
+            <form id="hotkeyForm" class="inline-form">
+              <div class="field-stack" style="flex:1; min-width:160px;">
+                <label for="hkPauseIn">${t('hk_pause')}</label>
+                <input type="text" id="hkPauseIn" class="field-input" value="${escHtml(hk.pause_combo)}" placeholder="Ctrl+Alt+P">
+              </div>
+              <div class="field-stack" style="flex:1; min-width:160px;">
+                <label for="hkNextIn">${t('hk_next')}</label>
+                <input type="text" id="hkNextIn" class="field-input" value="${escHtml(hk.next_combo)}" placeholder="Ctrl+Alt+N">
+              </div>
+              <button type="submit" class="btn btn-secondary" style="align-self:flex-end;">${t('hk_save')}</button>
+            </form>
+          </section>
+
+          <section class="settings-section" aria-label="Auto-pause">
+            <h2>${t('sec_autopause')}</h2>
+            ${row('pause_fullscreen', t('ap_fs'), t('ap_fs_desc'))}
+            ${row('pause_maximized', t('ap_max'), t('ap_max_desc'))}
+            ${row('pause_battery', t('ap_bat'), t('ap_bat_desc'))}
+            ${row('pause_locked', t('ap_lock'), t('ap_lock_desc'))}
+          </section>
+
+          <section class="settings-section" aria-label="App storage">
+            <h2>${t('sec_storage')}</h2>
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">${t('storage_folder')} (${formatBytes(ui.backend.total_storage_bytes)})</span>
                 <span class="setting-desc">${escHtml(ui.backend.storage_dir || '')}</span>
               </div>
-              <button type="button" class="btn btn-secondary" id="openStorageDirBtn">Buka folder</button>
+              <button type="button" class="btn btn-secondary" id="openStorageDirBtn">${t('open_folder')}</button>
             </div>
             ${uploadedItems.length === 0 ? `
-              <p class="setting-desc" style="margin-top:10px;">Belum ada wallpaper unggahan tersimpan di folder aplikasi.</p>
+              <p class="setting-desc" style="margin-top:10px;">${t('storage_empty')}</p>
             ` : `
               <div class="storage-list">
                 ${uploadedItems.map(it => {
@@ -1406,13 +2063,13 @@
                   return `
                     <div class="storage-item">
                       <div>
-                        <span class="setting-title" style="font-size:13.5px;">${escHtml(it.title)}</span>
-                        <span class="setting-desc">${typeLabel(it.type)} / ${managed ? ('Tersimpan di aplikasi: ' + formatBytes(sz)) : 'Masih di folder luar (belum disalin)'}</span>
+                        <span class="setting-title" style="font-size:13.5px;">${escHtml(itemTitle(it))}</span>
+                        <span class="setting-desc">${typeLabel(it.type)} / ${managed ? (t('stored_in_app') + ': ' + formatBytes(sz)) : t('external_link')}</span>
                       </div>
                       <div class="storage-item-actions">
-                        ${!managed ? `<button type="button" class="btn btn-secondary" style="min-height:30px;padding:0 10px;font-size:12px;" data-migrate-item="${escHtml(it.id)}">Salin ke aplikasi</button>` : ''}
-                        <button type="button" class="btn btn-secondary" style="min-height:30px;padding:0 10px;font-size:12px;" data-reveal-item="${escHtml(it.id)}">Lihat file</button>
-                        <button type="button" class="btn btn-danger" style="min-height:30px;padding:0 10px;font-size:12px;" data-perm-del="${escHtml(it.id)}">Hapus permanen</button>
+                        ${!managed ? `<button type="button" class="btn btn-secondary btn-sm" data-migrate-item="${escHtml(it.id)}">${t('copy_to_app')}</button>` : ''}
+                        <button type="button" class="btn btn-secondary btn-sm" data-reveal-item="${escHtml(it.id)}">${t('reveal_file')}</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-perm-del="${escHtml(it.id)}">${t('perm_delete')}</button>
                       </div>
                     </div>
                   `;
@@ -1420,109 +2077,102 @@
               </div>
             `}
           </section>
-
-          <section class="settings-section" aria-label="Performa">
-            <h2>Performa</h2>
-            ${row('igpu_first', 'Prioritaskan iGPU (Hemat daya)', 'Memilih adapter LowPower di wgpu agar GPU diskrit laptop tetap tidur.')}
-            <div class="setting-row">
-              <div>
-                <span class="setting-title">Batas frame rate shader</span>
-                <span class="setting-desc">Membatasi FPS render shader GPU untuk menghemat daya.</span>
-              </div>
-              <label for="fpsSelect" class="sr-only">Batas frame rate</label>
-              <select id="fpsSelect" class="field-select">
-                <option value="30" ${s.fps_limit === 30 ? 'selected' : ''}>30 FPS</option>
-                <option value="60" ${s.fps_limit === 60 ? 'selected' : ''}>60 FPS</option>
-                <option value="120" ${s.fps_limit === 120 ? 'selected' : ''}>120 FPS</option>
-              </select>
-            </div>
-          </section>
-
-          <section class="settings-section" aria-label="Jeda otomatis">
-            <h2>Jeda otomatis</h2>
-            ${row('pause_fullscreen', 'Saat aplikasi fullscreen aktif', 'Menghentikan render ketika game atau video layar penuh berjalan.')}
-            ${row('pause_maximized', 'Saat jendela maximized', 'Menjeda wallpaper saat ada aplikasi kerja dalam mode layar penuh jendela.')}
-            ${row('pause_battery', 'Saat mode baterai', 'Otomatis menjeda wallpaper ketika charger laptop dilepas.')}
-            ${row('pause_locked', 'Saat layar terkunci', 'Berhenti merender ketika sesi Windows dikunci.')}
-          </section>
-
-          <section class="settings-section" aria-label="Sistem dan tampilan">
-            <h2>Sistem & tampilan</h2>
-            ${row('run_startup', 'Jalankan saat Windows mulai', 'Menambahkan Rust-WPP ke startup Windows dalam mode minimized ke tray.')}
-            ${row('close_to_tray', 'Tutup ke system tray', 'Menghancurkan proses WebView2 saat jendela ditutup sambil menjaga wallpaper tetap hidup.')}
-            ${row('reduce_motion', 'Kurangi animasi antarmuka', 'Menonaktifkan gerak lambat hero dan transisi antarmuka.')}
-          </section>
         </div>
       `;
 
-      document.getElementById('openStorageDirBtn').addEventListener('click', async () => {
-        await api('/api/storage/open', {});
+      const saveSettings = async (mutator) => {
+        const next = JSON.parse(JSON.stringify(ui.backend.config.settings));
+        mutator(next);
+        await api('/api/settings', next);
+        await refreshState(true);
+        showToast(t('toast_saved'));
+      };
+
+      document.getElementById('langSelect').addEventListener('change', (e) => saveSettings(n => { n.language = e.target.value; }));
+      document.getElementById('fpsSelect').addEventListener('change', (e) => saveSettings(n => { n.fps_limit = Number(e.target.value); }));
+      mainContent.querySelectorAll('[data-setting]').forEach(btn => {
+        btn.addEventListener('click', () => saveSettings(n => { n[btn.dataset.setting] = !n[btn.dataset.setting]; }));
       });
 
-      mainContent.querySelectorAll('[data-reveal-item]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          try {
-            await api('/api/item/reveal', { id: btn.dataset.revealItem });
-          } catch (err) {
-            showToast(err.message);
-          }
+      document.getElementById('plEnableBtn').addEventListener('click', () => saveSettings(n => { n.playlist.enabled = !n.playlist.enabled; }));
+      document.getElementById('plIntervalSel').addEventListener('change', (e) => saveSettings(n => { n.playlist.interval_mins = Number(e.target.value); }));
+      document.getElementById('plShuffleBtn').addEventListener('click', () => saveSettings(n => { n.playlist.shuffle = !n.playlist.shuffle; }));
+      mainContent.querySelectorAll('[data-pl-item]').forEach(btn => {
+        btn.addEventListener('click', () => saveSettings(n => {
+          const id = btn.dataset.plItem;
+          const arr = n.playlist.item_ids || [];
+          const idx = arr.indexOf(id);
+          if (idx >= 0) arr.splice(idx, 1);
+          else arr.push(id);
+          n.playlist.item_ids = arr;
+        }));
+      });
+
+      document.getElementById('dnEnableBtn').addEventListener('click', () => saveSettings(n => { n.schedule.enabled = !n.schedule.enabled; }));
+      document.getElementById('dnDayHour').addEventListener('change', (e) => saveSettings(n => { n.schedule.day_start_hour = Math.max(0, Math.min(23, Number(e.target.value) || 0)); }));
+      document.getElementById('dnNightHour').addEventListener('change', (e) => saveSettings(n => { n.schedule.night_start_hour = Math.max(0, Math.min(23, Number(e.target.value) || 0)); }));
+      document.getElementById('dnDayWp').addEventListener('change', (e) => saveSettings(n => { n.schedule.day_item_id = e.target.value || null; }));
+      document.getElementById('dnNightWp').addEventListener('change', (e) => saveSettings(n => { n.schedule.night_item_id = e.target.value || null; }));
+
+      document.getElementById('appRuleForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const exe = document.getElementById('ruleExeInput').value.trim();
+        const act = document.getElementById('ruleActionSel').value;
+        if (!exe) return;
+        saveSettings(n => {
+          n.app_rules = (n.app_rules || []).filter(r => r.exe_name.toLowerCase() !== exe.toLowerCase());
+          n.app_rules.push({ exe_name: exe, action: act });
+        });
+      });
+      mainContent.querySelectorAll('[data-del-rule]').forEach(btn => {
+        btn.addEventListener('click', () => saveSettings(n => {
+          n.app_rules.splice(Number(btn.dataset.delRule), 1);
+        }));
+      });
+
+      document.getElementById('hkEnableBtn').addEventListener('click', () => saveSettings(n => { n.hotkeys.enabled = !n.hotkeys.enabled; }));
+      document.getElementById('hotkeyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveSettings(n => {
+          n.hotkeys.pause_combo = document.getElementById('hkPauseIn').value.trim() || 'Ctrl+Alt+P';
+          n.hotkeys.next_combo = document.getElementById('hkNextIn').value.trim() || 'Ctrl+Alt+N';
         });
       });
 
+      document.getElementById('openStorageDirBtn').addEventListener('click', async () => { await api('/api/storage/open', {}); });
+      mainContent.querySelectorAll('[data-reveal-item]').forEach(btn => {
+        btn.addEventListener('click', async () => { try { await api('/api/item/reveal', { id: btn.dataset.revealItem }); } catch (err) { showToast(err.message); } });
+      });
       mainContent.querySelectorAll('[data-migrate-item]').forEach(btn => {
         btn.addEventListener('click', async () => {
           btn.disabled = true;
-          btn.textContent = 'Menyalin...';
           try {
             const res = await api('/api/item/migrate', { id: btn.dataset.migrateItem });
-            await refreshState();
-            showToast(`Disalin ke folder aplikasi (${formatBytes(res.bytes)}). Aman hapus file unduhan.`);
+            await refreshState(true);
+            showToast(`${t('stored_in_app')} (${formatBytes(res.bytes)})`);
           } catch (err) {
             showToast(err.message);
-            await refreshState();
+            await refreshState(true);
           }
         });
       });
-
       mainContent.querySelectorAll('[data-perm-del]').forEach(btn => {
         btn.addEventListener('click', async () => {
           if (btn.dataset.armed !== '1') {
             btn.dataset.armed = '1';
-            btn.textContent = 'Konfirmasi hapus?';
-            setTimeout(() => {
-              if (btn.isConnected && btn.dataset.armed === '1') {
-                btn.dataset.armed = '0';
-                btn.textContent = 'Hapus permanen';
-              }
-            }, 4000);
+            btn.textContent = t('confirm_delete');
+            setTimeout(() => { if (btn.isConnected && btn.dataset.armed === '1') { btn.dataset.armed = '0'; btn.textContent = t('perm_delete'); } }, 4000);
             return;
           }
           try {
             const res = await api('/api/item/delete', { id: btn.dataset.permDel });
-            await refreshState();
-            const freed = res.freed_bytes ? ` (${formatBytes(res.freed_bytes)} dibebaskan)` : '';
-            showToast(`Wallpaper dihapus permanen${freed}.`);
+            await refreshState(true);
+            const freed = res.freed_bytes ? ` (${formatBytes(res.freed_bytes)} ${t('toast_freed')})` : '';
+            showToast(`${t('toast_deleted')}${freed}.`);
           } catch (err) {
             showToast(err.message);
           }
         });
-      });
-
-      mainContent.querySelectorAll('[data-setting]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const next = Object.assign({}, ui.backend.config.settings);
-          next[btn.dataset.setting] = !next[btn.dataset.setting];
-          await api('/api/settings', next);
-          await refreshState();
-          showToast('Pengaturan disimpan.');
-        });
-      });
-
-      document.getElementById('fpsSelect').addEventListener('change', async (e) => {
-        const next = Object.assign({}, ui.backend.config.settings, { fps_limit: Number(e.target.value) });
-        await api('/api/settings', next);
-        await refreshState();
-        showToast(`Batas frame rate diatur ke ${e.target.value} FPS.`);
       });
     }
 
@@ -1537,94 +2187,86 @@
       const bytesMap = ui.backend.item_storage_bytes || {};
       const storedBytes = bytesMap[item.id] || 0;
       const isManaged = !!item.managed_dir;
+      const title = itemTitle(item);
 
       const sheetPreviewHtml = item.type === 'web'
-        ? `<iframe src="${escHtml(webPreviewUrl(item))}" title="${escHtml(item.title)}" style="width:100%;height:100%;border:0;pointer-events:none;" sandbox="allow-scripts allow-same-origin"></iframe>`
-        : `<img src="${escHtml(item.thumb)}" alt="${escHtml(item.title)}">`;
+        ? `<iframe src="${escHtml(webPreviewUrl(item))}" title="${escHtml(title)}" style="width:100%;height:100%;border:0;pointer-events:none;" sandbox="allow-scripts allow-same-origin"></iframe>`
+        : `<img src="${escHtml(item.thumb)}" alt="${escHtml(title)}">`;
 
       const storageHtml = `
         <div class="storage-box">
-          <span class="spec-k">${item.builtin ? 'File bawaan di folder aplikasi' : isManaged ? 'Tersimpan di folder aplikasi (aman hapus file unduhan)' : 'Tautan file eksternal (belum disalin ke aplikasi)'}</span>
+          <span class="spec-k">${item.builtin ? t('builtin_file') : isManaged ? t('stored_in_app') : t('external_link')}</span>
           <span class="storage-path">${escHtml(item.managed_dir || item.source_path)}</span>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-            <span class="spec-v">${item.builtin ? 'Bawaan' : isManaged ? formatBytes(storedBytes) : 'Eksternal'}</span>
+            <span class="spec-v">${item.builtin ? t('builtin_tag') : isManaged ? formatBytes(storedBytes) : t('external_tag')}</span>
             <div style="display:flex; gap:6px;">
-              ${!item.builtin && !isManaged ? `<button type="button" class="btn btn-secondary" id="sheetMigrateBtn" style="min-height:30px;padding:0 10px;font-size:12px;">Salin ke aplikasi</button>` : ''}
-              <button type="button" class="btn btn-secondary" id="sheetRevealBtn" style="min-height:30px;padding:0 10px;font-size:12px;">Lihat file</button>
+              ${!item.builtin && !isManaged ? `<button type="button" class="btn btn-secondary btn-sm" id="sheetMigrateBtn">${t('copy_to_app')}</button>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" id="sheetRevealBtn">${t('reveal_file')}</button>
             </div>
           </div>
         </div>
       `;
 
-      document.getElementById('sheetTitle').textContent = item.title;
+      document.getElementById('sheetTitle').textContent = title;
       document.getElementById('sheetBody').innerHTML = `
         <div class="sheet-preview">${sheetPreviewHtml}</div>
-        <p class="page-sub" style="margin:0;">${escHtml(item.desc)}</p>
+        <p class="page-sub" style="margin:0;">${escHtml(itemDesc(item))}</p>
         <div class="spec-grid">
-          <div><span class="spec-k">Tipe</span><span class="spec-v">${typeLabel(item.type)}</span></div>
-          <div><span class="spec-k">Resolusi</span><span class="spec-v">${escHtml(item.res)}</span></div>
-          <div><span class="spec-k">Frame rate</span><span class="spec-v">${item.fps} FPS</span></div>
-          <div><span class="spec-k">Rasio</span><span class="spec-v">${escHtml(item.ratio)}</span></div>
+          <div><span class="spec-k">${t('type_k')}</span><span class="spec-v">${typeLabel(item.type)}</span></div>
+          <div><span class="spec-k">${t('res_k')}</span><span class="spec-v">${escHtml(item.res)}</span></div>
+          <div><span class="spec-k">${t('fps_k')}</span><span class="spec-v">${item.fps} FPS</span></div>
+          <div><span class="spec-k">${t('ratio_k')}</span><span class="spec-v">${escHtml(item.ratio)}</span></div>
         </div>
         ${storageHtml}
         <div class="field-stack">
-          <label for="sheetTarget">Target monitor</label>
+          <label for="sheetTarget">${t('target_mon')}</label>
           <select id="sheetTarget" class="field-select">
             ${mons.map(m => `<option value="${escHtml(m.id)}">${escHtml(m.label)} (${m.width}x${m.height})</option>`).join('')}
-            <option value="all">Semua monitor</option>
+            <option value="all">${t('all_mons')}</option>
           </select>
         </div>
         <div class="field-stack">
-          <label for="sheetFit">Mode tampilan</label>
+          <label for="sheetFit">${t('fit_mode')}</label>
           <select id="sheetFit" class="field-select">
-            <option value="cover" ${item.fit === 'cover' ? 'selected' : ''}>Cover (penuh layar)</option>
-            <option value="contain" ${item.fit === 'contain' ? 'selected' : ''}>Contain (sesuai rasio)</option>
-            <option value="stretch" ${item.fit === 'stretch' ? 'selected' : ''}>Stretch (regangkan)</option>
+            <option value="cover" ${item.fit === 'cover' ? 'selected' : ''}>${t('fit_cover')}</option>
+            <option value="contain" ${item.fit === 'contain' ? 'selected' : ''}>${t('fit_contain')}</option>
+            <option value="stretch" ${item.fit === 'stretch' ? 'selected' : ''}>${t('fit_stretch')}</option>
           </select>
         </div>
         <div class="field-stack">
-          <label for="sheetSpeed">Kecepatan <span class="spec-v" id="sheetSpeedVal">${Number(item.speed).toFixed(2)}x</span></label>
+          <label for="sheetSpeed">${t('speed')} <span class="spec-v" id="sheetSpeedVal">${Number(item.speed).toFixed(2)}x</span></label>
           <input type="range" id="sheetSpeed" min="0.25" max="2" step="0.25" value="${item.speed}">
         </div>
         <div class="field-stack">
-          <label for="sheetVol">Volume audio <span class="spec-v" id="sheetVolVal">${item.type === 'video' ? item.volume + '%' : 'N/A'}</span></label>
+          <label for="sheetVol">${t('volume')} <span class="spec-v" id="sheetVolVal">${item.type === 'video' ? item.volume + '%' : 'N/A'}</span></label>
           <input type="range" id="sheetVol" min="0" max="100" step="5" value="${item.volume}" ${item.type !== 'video' ? 'disabled' : ''}>
         </div>
       `;
 
       document.getElementById('sheetFooter').innerHTML = `
-        <button type="button" class="btn btn-primary" id="sheetApplyBtn">Terapkan ke Desktop</button>
+        <button type="button" class="btn btn-primary" id="sheetApplyBtn">${t('apply_desktop')}</button>
         <div class="btn-row">
-          <button type="button" class="btn btn-secondary" id="sheetFavBtn" aria-pressed="${item.fav}">${item.fav ? 'Hapus favorit' : 'Favoritkan'}</button>
-          <button type="button" class="btn btn-danger" id="sheetDelBtn">${item.builtin ? 'Sembunyikan' : 'Hapus permanen'}</button>
+          <button type="button" class="btn btn-secondary" id="sheetFavBtn" aria-pressed="${item.fav}">${item.fav ? t('fav_rem') : t('fav_add')}</button>
+          <button type="button" class="btn btn-danger" id="sheetDelBtn">${item.builtin ? t('hide_btn') : t('perm_delete')}</button>
         </div>
       `;
 
-      const revealBtn = document.getElementById('sheetRevealBtn');
-      if (revealBtn) {
-        revealBtn.addEventListener('click', async () => {
-          try {
-            await api('/api/item/reveal', { id: item.id });
-          } catch (err) {
-            showToast(err.message);
-          }
-        });
-      }
+      document.getElementById('sheetRevealBtn').addEventListener('click', async () => {
+        try { await api('/api/item/reveal', { id: item.id }); } catch (err) { showToast(err.message); }
+      });
 
       const migrateBtn = document.getElementById('sheetMigrateBtn');
       if (migrateBtn) {
         migrateBtn.addEventListener('click', async () => {
           migrateBtn.disabled = true;
-          migrateBtn.textContent = 'Menyalin...';
           try {
             const res = await api('/api/item/migrate', { id: item.id });
-            await refreshState();
+            await refreshState(true);
             openDetailSheet(item.id, lastFocus);
-            showToast(`Tersimpan di aplikasi (${formatBytes(res.bytes)}). Aman hapus file unduhan.`);
+            showToast(`${t('stored_in_app')} (${formatBytes(res.bytes)})`);
           } catch (err) {
             showToast(err.message);
             migrateBtn.disabled = false;
-            migrateBtn.textContent = 'Salin ke aplikasi';
           }
         });
       }
@@ -1642,9 +2284,7 @@
       });
       const vol = document.getElementById('sheetVol');
       if (vol && !vol.disabled) {
-        vol.addEventListener('input', (e) => {
-          document.getElementById('sheetVolVal').textContent = e.target.value + '%';
-        });
+        vol.addEventListener('input', (e) => { document.getElementById('sheetVolVal').textContent = e.target.value + '%'; });
         vol.addEventListener('change', async (e) => {
           await api('/api/item/update', { id: item.id, volume: Number(e.target.value) });
           await refreshState();
@@ -1655,7 +2295,7 @@
         await api('/api/apply', { item_id: item.id, target });
         closeDetailSheet();
         await refreshState();
-        showToast(`${item.title} diterapkan ke desktop.`);
+        showToast(`${title} ${t('toast_applied')}`);
       });
       document.getElementById('sheetFavBtn').addEventListener('click', async () => {
         await api('/api/item/update', { id: item.id, fav: !item.fav });
@@ -1666,20 +2306,15 @@
       delBtn.addEventListener('click', async () => {
         if (!item.builtin && delBtn.dataset.armed !== '1') {
           delBtn.dataset.armed = '1';
-          delBtn.textContent = 'Klik lagi: hapus permanen';
-          setTimeout(() => {
-            if (delBtn.isConnected && delBtn.dataset.armed === '1') {
-              delBtn.dataset.armed = '0';
-              delBtn.textContent = 'Hapus permanen';
-            }
-          }, 4000);
+          delBtn.textContent = t('confirm_delete');
+          setTimeout(() => { if (delBtn.isConnected && delBtn.dataset.armed === '1') { delBtn.dataset.armed = '0'; delBtn.textContent = t('perm_delete'); } }, 4000);
           return;
         }
         const res = await api('/api/item/delete', { id: item.id });
         closeDetailSheet();
-        await refreshState();
-        const freed = res.freed_bytes ? ` (${formatBytes(res.freed_bytes)} dibebaskan)` : '';
-        showToast(`${item.title} dihapus permanen${freed}.`);
+        await refreshState(true);
+        const freed = res.freed_bytes ? ` (${formatBytes(res.freed_bytes)} ${t('toast_freed')})` : '';
+        showToast(`${title} ${t('toast_deleted')}${freed}.`);
       });
 
       sheetBackdrop.hidden = false;
@@ -1690,7 +2325,6 @@
     function closeDetailSheet() {
       sheetBackdrop.hidden = true;
       detailSheet.hidden = true;
-      // Destroy any mounted preview iframe immediately so closing Detail frees its WebGL/RAM.
       document.getElementById('sheetBody').innerHTML = '';
       document.getElementById('sheetFooter').innerHTML = '';
       if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
@@ -1715,8 +2349,8 @@
         if (res.cancelled) return;
         ui.selectedId = res.id;
         ui.nav = 'gallery';
-        await refreshState();
-        showToast(`${res.title} ditambahkan ke koleksi.`);
+        await refreshState(true);
+        showToast(`${res.title} ${t('toast_added')}`);
       } catch (err) {
         showToast(err.message);
       }
@@ -1728,7 +2362,8 @@
         if (btn.dataset.nav === ui.nav) btn.setAttribute('aria-current', 'page');
         else btn.removeAttribute('aria-current');
       });
-      if (ui.nav === 'monitors') renderMonitors();
+      if (ui.nav === 'discover') renderDiscover();
+      else if (ui.nav === 'monitors') renderMonitors();
       else if (ui.nav === 'settings') renderSettings();
       else renderGallery();
     }
@@ -1765,8 +2400,8 @@
         ui.selectedId = res.id;
         ui.nav = 'gallery';
         closePathModal();
-        await refreshState();
-        showToast(`${res.title} ditambahkan ke koleksi.`);
+        await refreshState(true);
+        showToast(`${res.title} ${t('toast_added')}`);
       } catch (err) {
         errEl.textContent = err.message;
         errEl.hidden = false;
@@ -1781,6 +2416,8 @@
     });
 
     refreshState(true);
+    window.addEventListener('dragover', (e) => { e.preventDefault(); });
+    window.addEventListener('drop', (e) => { e.preventDefault(); });
     window.addEventListener('resize', scaleWebFrames);
     window.addEventListener('focus', () => {
       if (detailSheet.hidden && pathModal.hidden) refreshState(false);

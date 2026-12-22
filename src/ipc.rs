@@ -31,6 +31,8 @@ struct StateResponse<'a> {
     monitors: &'a [crate::desktop::MonitorInfo],
     global_paused: bool,
     auto_paused: bool,
+    app_stopped: bool,
+    smart_muted: bool,
     pause_reason: &'a Option<String>,
     gpu_adapter: &'a str,
     mpv_available: bool,
@@ -38,6 +40,12 @@ struct StateResponse<'a> {
     storage_dir: String,
     total_storage_bytes: u64,
     item_storage_bytes: HashMap<String, u64>,
+}
+
+#[derive(Deserialize)]
+struct OnlineDownloadReq {
+    url: String,
+    title: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -109,7 +117,10 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<SharedState>>) {
         return;
     }
     let method = parts[0];
-    let raw_path = parts[1].split('?').next().unwrap_or("/");
+    let (raw_path, query_str) = match parts[1].split_once('?') {
+        Some((p, q)) => (p, q),
+        None => (parts[1], ""),
+    };
 
     let mut content_len = 0usize;
     let mut header_count = 0usize;
@@ -176,6 +187,8 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<SharedState>>) {
                 monitors: &st.engine.monitors,
                 global_paused: st.engine.global_paused,
                 auto_paused: st.engine.auto_paused,
+                app_stopped: st.engine.app_stopped,
+                smart_muted: st.engine.smart_muted,
                 pause_reason: &st.engine.pause_reason,
                 gpu_adapter: &st.engine.gpu_adapter,
                 mpv_available: st.engine.mpv_available,
@@ -209,8 +222,49 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<SharedState>>) {
         ("POST", "/api/pause") => {
             let mut st = shared.lock().unwrap();
             let next = !st.engine.global_paused;
-            st.engine.set_global_paused(next);
+            let cfg_c = st.config.clone();
+            st.engine.set_global_paused(next, &cfg_c);
             send_json(&mut stream, 200, &serde_json::json!({ "global_paused": next }));
+        }
+        ("POST", "/api/next") => {
+            let mut st = shared.lock().unwrap();
+            st.engine.refresh_monitors();
+            let mons = st.engine.monitors.clone();
+            let picked = crate::scheduler::advance_next_wallpaper(&mut st.config, &mons);
+            if picked.is_some() {
+                let _ = save_config(&st.config);
+                let cfg_c = st.config.clone();
+                st.engine.sync_from_config(&cfg_c);
+            }
+            send_json(&mut stream, 200, &serde_json::json!({ "ok": true, "item_id": picked }));
+        }
+        ("GET", "/api/online/search") => {
+            let mut q = String::new();
+            let mut page = 1u32;
+            for pair in query_str.split('&') {
+                if let Some((k, v)) = pair.split_once('=') {
+                    let dec = crate::web_backend::percent_decode(&v.replace('+', " "));
+                    if k == "q" {
+                        q = dec;
+                    } else if k == "page" {
+                        page = dec.parse().unwrap_or(1);
+                    }
+                }
+            }
+            match crate::online::search_wallhaven(&q, page) {
+                Ok(items) => send_json(&mut stream, 200, &serde_json::json!({ "items": items })),
+                Err(e) => send_error(&mut stream, 502, &e),
+            }
+        }
+        ("POST", "/api/online/download") => {
+            if let Ok(req) = serde_json::from_slice::<OnlineDownloadReq>(&body) {
+                match import_online_download(&shared, &req.url, req.title.as_deref()) {
+                    Ok(item) => send_json(&mut stream, 200, &item),
+                    Err(e) => send_error(&mut stream, 400, &e),
+                }
+            } else {
+                send_error(&mut stream, 400, "Invalid online download payload");
+            }
         }
         ("POST", "/api/stop-all") => {
             let mut st = shared.lock().unwrap();
@@ -337,13 +391,13 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<SharedState>>) {
         }
         ("POST", "/api/import/pick") => {
             let picked = rfd::FileDialog::new()
-                .set_title("Pilih file wallpaper Rust-WPP")
+                .set_title("Select Wallpaper File - Rust-WPP")
                 .add_filter(
-                    "Semua Wallpaper",
+                    "All Wallpapers",
                     &[
                         "mp4", "webm", "mkv", "mov", "avi", "m4v", "wmv", "flv", "ts", "m2ts",
-                        "ogv", "gif", "apng", "html", "htm", "zip", "json", "wgsl", "jpg", "jpeg",
-                        "png", "webp", "bmp", "tif", "tiff", "avif", "heic",
+                        "ogv", "gif", "apng", "html", "htm", "zip", "pkg", "json", "wgsl", "jpg",
+                        "jpeg", "png", "webp", "bmp", "tif", "tiff", "avif", "heic",
                     ],
                 )
                 .pick_file();
@@ -794,6 +848,124 @@ fn copy_into_vault(entry: &Path, kind: &WallpaperKind, vault_dir: &Path) -> Resu
     Ok(target)
 }
 
+pub fn import_dropped_paths(
+    shared: &Arc<Mutex<SharedState>>,
+    paths: Vec<PathBuf>,
+) -> (usize, Option<String>) {
+    let mut imported = 0usize;
+    let mut first_id: Option<String> = None;
+    for p in paths {
+        if let Ok(item) = register_local_file(shared, &p) {
+            if first_id.is_none() {
+                first_id = Some(item.id);
+            }
+            imported += 1;
+        }
+    }
+    (imported, first_id)
+}
+
+fn import_online_download(
+    shared: &Arc<Mutex<SharedState>>,
+    url: &str,
+    custom_title: Option<&str>,
+) -> Result<WallpaperItem, String> {
+    let url_path = url.split('?').next().unwrap_or(url);
+    let ext = Path::new(url_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_else(|| "jpg".to_string());
+    if !matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "mp4" | "webm" | "gif") {
+        return Err(format!("Unsupported online file extension .{}", ext));
+    }
+
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let tmp_dir = std::env::temp_dir().join("rust-wpp-dl");
+    let safe_stem: String = custom_title
+        .unwrap_or("online-wallpaper")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .take(48)
+        .collect();
+    let tmp_file = tmp_dir.join(format!("{}-{}.{}", safe_stem, stamp, ext));
+    crate::online::download_online_file(url, &tmp_file)?;
+    let res = register_local_file(shared, &tmp_file);
+    let _ = fs::remove_file(&tmp_file);
+    res
+}
+
+fn probe_video_dimensions(path: &Path) -> Option<(u32, u32)> {
+    let out = Command::new("ffprobe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "csv=s=x:p=0",
+            &path.to_string_lossy(),
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let (w, h) = text.trim().split_once('x')?;
+    Some((w.trim().parse().ok()?, h.trim().parse().ok()?))
+}
+
+fn maybe_transcode_4k_into_vault(src: &Path, vault_dir: &Path) -> Option<PathBuf> {
+    let (w, h) = probe_video_dimensions(src)?;
+    if w <= 1920 && h <= 1080 {
+        return None;
+    }
+    let stem = src
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("wallpaper");
+    fs::create_dir_all(vault_dir).ok()?;
+    let out_path = vault_dir.join(format!("{}-1080p.mp4", stem));
+    let ok = Command::new("ffmpeg")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args([
+            "-y",
+            "-i",
+            &src.to_string_lossy(),
+            "-vf",
+            "scale='min(1920,iw)':-2",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            "-c:a",
+            "copy",
+            &out_path.to_string_lossy(),
+        ])
+        .status()
+        .map(|s| s.success() && out_path.is_file())
+        .unwrap_or(false);
+    if ok {
+        Some(out_path)
+    } else {
+        let _ = fs::remove_file(&out_path);
+        None
+    }
+}
+
 fn is_animated_webp(path: &Path) -> bool {
     let Ok(mut f) = fs::File::open(path) else {
         return false;
@@ -877,7 +1049,22 @@ fn register_local_file(
             }
             None => {
                 let _ = fs::remove_dir_all(&vault_dir);
-                return Err("Arsip .zip tidak berisi file .html / index.html.".into());
+                return Err("Archive .zip does not contain an .html / index.html entry.".into());
+            }
+        }
+    } else if initial_ext == "pkg" {
+        custom_title = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(|s| s.replace(['-', '_'], " "));
+        match crate::pkg::unpack_pkg_to_dir(&path, &vault_dir) {
+            Ok(found) => {
+                path = found;
+                already_in_vault = true;
+            }
+            Err(e) => {
+                let _ = fs::remove_dir_all(&vault_dir);
+                return Err(e);
             }
         }
     }
@@ -906,7 +1093,22 @@ fn register_local_file(
         }
     };
 
-    // Copy file/folder into Rust-WPP's managed vault so deleting original downloads never breaks it.
+    let downscale_4k = {
+        let st = shared.lock().unwrap();
+        st.config.settings.downscale_4k_on_import
+    };
+    let mut downscaled_1080p = false;
+
+    // Copy (or optionally downscale 4K video -> 1080p) into managed vault so Downloads can be deleted safely.
+    if !already_in_vault {
+        if kind == WallpaperKind::Video && downscale_4k {
+            if let Some(transcoded) = maybe_transcode_4k_into_vault(&path, &vault_dir) {
+                path = transcoded;
+                downscaled_1080p = true;
+                already_in_vault = true;
+            }
+        }
+    }
     if !already_in_vault {
         match copy_into_vault(&path, &kind, &vault_dir) {
             Ok(stored_path) => {
@@ -970,7 +1172,12 @@ fn register_local_file(
             } else {
                 "/assets/basalt-coast.jpg".into()
             };
-            (t_url, format!(".{} Lokal", ext.to_uppercase()))
+            let res_label = if downscaled_1080p {
+                "1080p Opt".to_string()
+            } else {
+                format!(".{} Local", ext.to_uppercase())
+            };
+            (t_url, res_label)
         }
         WallpaperKind::Image => {
             let thumb_name = format!("{}.{}", id, ext);

@@ -1,4 +1,5 @@
 use crate::desktop::trim_webview_children_working_sets;
+use crate::ipc::{import_dropped_paths, SharedState};
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
     RawWindowHandle, Win32WindowHandle, WindowHandle, WindowsDisplayHandle,
@@ -9,7 +10,8 @@ use std::mem::size_of;
 use std::num::NonZeroIsize;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -28,8 +30,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{
-    MemoryUsageLevel, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
-    WebViewExtWindows,
+    DragDropEvent, MemoryUsageLevel, Rect, WebContext, WebView, WebViewBuilder,
+    WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
 const LOGO_PNG: &[u8] = include_bytes!("../design/assets/logo.png");
@@ -301,10 +303,13 @@ pub struct UiSession {
     was_low_mem: bool,
     opened_at: Instant,
     trim_stage: u8,
+    drag_active: Arc<AtomicBool>,
+    last_drag_sent: bool,
+    drop_result: Arc<Mutex<Option<(usize, Option<String>)>>>,
 }
 
 impl UiSession {
-    pub fn open(port: u16) -> Result<Self, String> {
+    pub fn open(port: u16, shared: Arc<Mutex<SharedState>>) -> Result<Self, String> {
         let window = UiWindow::new("Rust-WPP", 1240, 820)?;
         let (w, h) = window.client_size();
         let bounds = Rect {
@@ -320,6 +325,12 @@ impl UiSession {
         let _ = std::fs::create_dir_all(&data_dir);
         let mut web_context = WebContext::new(Some(data_dir));
 
+        let drag_active = Arc::new(AtomicBool::new(false));
+        let drop_result: Arc<Mutex<Option<(usize, Option<String>)>>> = Arc::new(Mutex::new(None));
+        let drag_cb = drag_active.clone();
+        let res_cb = drop_result.clone();
+        let shared_cb = shared.clone();
+
         let url = format!("http://127.0.0.1:{}/", port);
         let webview = Rc::new(
             WebViewBuilder::with_web_context(&mut web_context)
@@ -327,6 +338,32 @@ impl UiSession {
                 .with_bounds(bounds)
                 .with_background_color((14, 15, 18, 255))
                 .with_additional_browser_args(UI_BROWSER_ARGS)
+                .with_drag_drop_handler(move |ev| match ev {
+                    DragDropEvent::Enter { .. } => {
+                        drag_cb.store(true, Ordering::Relaxed);
+                        true
+                    }
+                    DragDropEvent::Over { .. } => true,
+                    DragDropEvent::Leave => {
+                        drag_cb.store(false, Ordering::Relaxed);
+                        true
+                    }
+                    DragDropEvent::Drop { paths, .. } => {
+                        drag_cb.store(false, Ordering::Relaxed);
+                        if !paths.is_empty() {
+                            let s_c = shared_cb.clone();
+                            let r_c = res_cb.clone();
+                            std::thread::spawn(move || {
+                                let imported = import_dropped_paths(&s_c, paths);
+                                if let Ok(mut guard) = r_c.lock() {
+                                    *guard = Some(imported);
+                                }
+                            });
+                        }
+                        true
+                    }
+                    _ => false,
+                })
                 .build_as_child(&window)
                 .map_err(|e| format!("WebView2 init failed: {}", e))?,
         );
@@ -347,6 +384,9 @@ impl UiSession {
             was_low_mem: false,
             opened_at: now,
             trim_stage: 0,
+            drag_active,
+            last_drag_sent: false,
+            drop_result,
         })
     }
 
@@ -355,6 +395,23 @@ impl UiSession {
     }
 
     pub fn sync_memory_level(&mut self) {
+        let dragging = self.drag_active.load(Ordering::Relaxed);
+        if dragging != self.last_drag_sent {
+            self.last_drag_sent = dragging;
+            let script = format!("window.__onDragState && window.__onDragState({});", dragging);
+            let _ = self.webview.evaluate_script(&script);
+        }
+
+        let dropped = self.drop_result.lock().ok().and_then(|mut g| g.take());
+        if let Some((count, first_id)) = dropped {
+            let id_json = serde_json::to_string(&first_id).unwrap_or_else(|_| "null".into());
+            let script = format!(
+                "window.__onDropImported && window.__onDropImported({}, {});",
+                count, id_json
+            );
+            let _ = self.webview.evaluate_script(&script);
+        }
+
         if self.trim_stage == 0 && self.opened_at.elapsed() >= Duration::from_millis(1500) {
             self.trim_stage = 1;
             trim_webview_children_working_sets();

@@ -226,7 +226,7 @@ impl MpvPlayer {
                 &mut wid as *mut i64 as *mut c_void,
             );
 
-            // Low-RAM, zero-bloat wallpaper options matching frame-rust's verified Win11 24H2 profile.
+            // Low-RAM, zero-bloat wallpaper options tuned for Win10/Win11 24H2 D3D11VA playback.
             let common_opts = [
                 ("config", "no"),
                 ("load-scripts", "no"),

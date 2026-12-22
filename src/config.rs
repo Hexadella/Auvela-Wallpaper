@@ -54,6 +54,117 @@ pub struct WallpaperItem {
     pub builtin: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AppRuleAction {
+    Stop,
+    Pause,
+    Keep,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppRule {
+    pub exe_name: String,
+    pub action: AppRuleAction,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlaylistConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_playlist_interval")]
+    pub interval_mins: u32,
+    #[serde(default)]
+    pub shuffle: bool,
+    #[serde(default)]
+    pub item_ids: Vec<String>,
+}
+
+fn default_playlist_interval() -> u32 {
+    15
+}
+
+impl Default for PlaylistConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            interval_mins: 15,
+            shuffle: false,
+            item_ids: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DayNightConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_day_hour")]
+    pub day_start_hour: u8,
+    #[serde(default = "default_night_hour")]
+    pub night_start_hour: u8,
+    #[serde(default)]
+    pub day_item_id: Option<String>,
+    #[serde(default)]
+    pub night_item_id: Option<String>,
+}
+
+fn default_day_hour() -> u8 {
+    7
+}
+
+fn default_night_hour() -> u8 {
+    19
+}
+
+impl Default for DayNightConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            day_start_hour: 7,
+            night_start_hour: 19,
+            day_item_id: None,
+            night_item_id: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HotkeyConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_pause_hotkey")]
+    pub pause_combo: String,
+    #[serde(default = "default_next_hotkey")]
+    pub next_combo: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_pause_hotkey() -> String {
+    "Ctrl+Alt+P".to_string()
+}
+
+fn default_next_hotkey() -> String {
+    "Ctrl+Alt+N".to_string()
+}
+
+fn default_language() -> String {
+    "en".to_string()
+}
+
+impl Default for HotkeyConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            pause_combo: default_pause_hotkey(),
+            next_combo: default_next_hotkey(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub igpu_first: bool,
@@ -66,6 +177,20 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub reduce_motion: bool,
     pub theme: String,
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default = "default_true")]
+    pub smart_audio_mute: bool,
+    #[serde(default)]
+    pub downscale_4k_on_import: bool,
+    #[serde(default)]
+    pub app_rules: Vec<AppRule>,
+    #[serde(default)]
+    pub playlist: PlaylistConfig,
+    #[serde(default)]
+    pub schedule: DayNightConfig,
+    #[serde(default)]
+    pub hotkeys: HotkeyConfig,
 }
 
 impl Default for Settings {
@@ -81,6 +206,13 @@ impl Default for Settings {
             close_to_tray: true,
             reduce_motion: false,
             theme: "dark".to_string(),
+            language: default_language(),
+            smart_audio_mute: true,
+            downscale_4k_on_import: false,
+            app_rules: Vec::new(),
+            playlist: PlaylistConfig::default(),
+            schedule: DayNightConfig::default(),
+            hotkeys: HotkeyConfig::default(),
         }
     }
 }
@@ -183,8 +315,8 @@ pub fn default_config(root: &Path) -> AppConfig {
     let items = vec![
         WallpaperItem {
             id: "copper-dunes".into(),
-            title: "Bukit Pasir Tembaga".into(),
-            desc: "Shader GPU WGSL langsung: lengkungan gurun fajar dengan sorotan terakota dan obsidian.".into(),
+            title: "Copper Dunes".into(),
+            desc: "Real-time WGSL GPU shader: desert dusk contours with warm terracotta and obsidian highlights.".into(),
             kind: WallpaperKind::Shader,
             source_path: shaders.join("copper-dunes.wgsl").to_string_lossy().into(),
             thumb: "/assets/copper-dunes.jpg".into(),
@@ -204,8 +336,8 @@ pub fn default_config(root: &Path) -> AppConfig {
         },
         WallpaperItem {
             id: "alpine-mist".into(),
-            title: "Kabut Hutan Alpen".into(),
-            desc: "Shader GPU WGSL langsung: lapisan cemara gelap dan kabut pagi menuju puncak salju.".into(),
+            title: "Alpine Mist".into(),
+            desc: "Real-time WGSL GPU shader: layered dark pines and morning fog drifting toward snow peaks.".into(),
             kind: WallpaperKind::Shader,
             source_path: shaders.join("alpine-mist.wgsl").to_string_lossy().into(),
             thumb: "/assets/alpine-mist.jpg".into(),
@@ -225,8 +357,8 @@ pub fn default_config(root: &Path) -> AppConfig {
         },
         WallpaperItem {
             id: "glass-waves".into(),
-            title: "Refraksi Kaca Tembaga".into(),
-            desc: "Shader GPU WGSL langsung: lembar kaca asap dan tembaga buram dengan pencahayaan tepi.".into(),
+            title: "Copper Glass Waves".into(),
+            desc: "Real-time WGSL GPU shader: smoked glass sheets and frosted copper with crisp edge refraction.".into(),
             kind: WallpaperKind::Shader,
             source_path: shaders.join("glass-waves.wgsl").to_string_lossy().into(),
             thumb: "/assets/glass-waves.jpg".into(),
@@ -246,8 +378,8 @@ pub fn default_config(root: &Path) -> AppConfig {
         },
         WallpaperItem {
             id: "kyoto-rain".into(),
-            title: "Hujan Malam Kyoto".into(),
-            desc: "Gang kayu tradisional di bawah cahaya lentera amber dan pantulan batu basah saat senja biru.".into(),
+            title: "Kyoto Rain".into(),
+            desc: "Traditional wooden alley under amber lanterns and wet stone reflections at blue dusk.".into(),
             kind: WallpaperKind::Image,
             source_path: assets.join("kyoto-rain.jpg").to_string_lossy().into(),
             thumb: "/assets/kyoto-rain.jpg".into(),
@@ -267,8 +399,8 @@ pub fn default_config(root: &Path) -> AppConfig {
         },
         WallpaperItem {
             id: "basalt-coast".into(),
-            title: "Tebing Basalt Islandia".into(),
-            desc: "Pemandangan udara tebing vulkanik hitam berbalut kabut perak di waktu senja tenang.".into(),
+            title: "Icelandic Basalt Coast".into(),
+            desc: "Aerial black volcanic cliffs wrapped in calm silver mist at twilight.".into(),
             kind: WallpaperKind::Image,
             source_path: assets.join("basalt-coast.jpg").to_string_lossy().into(),
             thumb: "/assets/basalt-coast.jpg".into(),
@@ -288,8 +420,8 @@ pub fn default_config(root: &Path) -> AppConfig {
         },
         WallpaperItem {
             id: "orbital-eclipse".into(),
-            title: "Horison Orbit".into(),
-            desc: "Lengkung atmosfer Bumi dari orbit rendah dengan garis fajar amber tipis di atas ruang gelap.".into(),
+            title: "Orbital Horizon".into(),
+            desc: "Earth atmosphere curvature from low orbit with a thin amber dawn line over deep space.".into(),
             kind: WallpaperKind::Image,
             source_path: assets.join("orbital-eclipse.jpg").to_string_lossy().into(),
             thumb: "/assets/orbital-eclipse.jpg".into(),
@@ -359,13 +491,17 @@ pub fn save_config(cfg: &AppConfig) -> Result<(), String> {
 pub fn set_windows_startup(enable: bool) -> Result<(), String> {
     use windows::core::PCWSTR;
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
-        KEY_SET_VALUE, REG_SZ,
+        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY,
+        HKEY_CURRENT_USER, KEY_SET_VALUE, REG_BINARY, REG_OPTION_NON_VOLATILE, REG_SZ,
     };
 
     let subkey: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Run\0"
         .encode_utf16()
         .collect();
+    let approved_subkey: Vec<u16> =
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run\0"
+            .encode_utf16()
+            .collect();
     let val_name: Vec<u16> = "Rust-WPP\0".encode_utf16().collect();
 
     unsafe {
@@ -398,6 +534,43 @@ pub fn set_windows_startup(enable: bool) -> Result<(), String> {
         if result.is_err() && enable {
             return Err(format!("Failed to write startup entry: {:?}", result));
         }
+
+        // Clear any Task Manager StartupApproved disabled override when enabling startup.
+        let mut h_app = HKEY::default();
+        if RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR(approved_subkey.as_ptr()),
+            0,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            None,
+            &mut h_app,
+            None,
+        )
+        .is_ok()
+        {
+            if enable {
+                let enabled_blob: [u8; 12] = [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                let _ = RegSetValueExW(
+                    h_app,
+                    PCWSTR(val_name.as_ptr()),
+                    0,
+                    REG_BINARY,
+                    Some(&enabled_blob),
+                );
+            } else {
+                let _ = RegDeleteValueW(h_app, PCWSTR(val_name.as_ptr()));
+            }
+            let _ = RegCloseKey(h_app);
+        }
     }
     Ok(())
+}
+
+/// Refreshes the Run registry entry with the active executable path when startup is enabled.
+pub fn sync_startup_registry_if_enabled(cfg: &AppConfig) {
+    if cfg.settings.run_startup {
+        let _ = set_windows_startup(true);
+    }
 }

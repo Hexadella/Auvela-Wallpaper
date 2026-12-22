@@ -1,6 +1,6 @@
 use crate::desktop::{
-    lower_thread_priority, pump_thread_messages, trim_webview_children_working_sets,
-    wait_with_message_pump, EmbeddedHost,
+    lower_thread_priority, pump_thread_messages, signal_named_event,
+    trim_webview_children_working_sets, wait_with_message_pump, EmbeddedHost,
 };
 use crate::shader_backend::RenderControl;
 use raw_window_handle::{
@@ -305,6 +305,7 @@ pub fn run_web_loop(
     source: String,
     stop: Arc<AtomicBool>,
     control: Arc<Mutex<RenderControl>>,
+    ready_event: Option<String>,
 ) -> Result<(), String> {
     let com_ok = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() };
 
@@ -404,12 +405,19 @@ pub fn run_web_loop(
         lower_thread_priority();
         let started = Instant::now();
         let mut trimmed_stage = 0u8;
+        let mut ready_sent = false;
         let mut last_z = Instant::now();
         let mut input = InputForwardState::new();
         let mut was_paused = false;
 
         while !stop.load(Ordering::Relaxed) {
             pump_thread_messages();
+            if !ready_sent && started.elapsed() >= Duration::from_millis(450) {
+                ready_sent = true;
+                if let Some(ref ev) = ready_event {
+                    signal_named_event(ev);
+                }
+            }
             let paused = control.lock().unwrap().paused;
             if paused != was_paused {
                 was_paused = paused;

@@ -22,17 +22,17 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, FindWindowExW,
-    FindWindowW, GetSystemMetrics, GetWindow, GetWindowLongPtrW, PeekMessageW, PostMessageW,
-    RegisterClassW, SendMessageTimeoutW, SetLayeredWindowAttributes, SetParent, SetWindowLongPtrW,
-    SetWindowPos, TranslateMessage, UnregisterClassW, CS_HREDRAW, CS_VREDRAW, GWL_EXSTYLE,
-    GWL_STYLE, GW_HWNDPREV, HMENU, HTTRANSPARENT, LWA_ALPHA, MA_NOACTIVATEANDEAT, MSG, PM_REMOVE,
-    SMTO_NORMAL, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    WINDOWPOS, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY, WM_ERASEBKGND, WM_MOUSEACTIVATE,
+    FindWindowW, GetSystemMetrics, GetWindow, GetWindowLongPtrW, MsgWaitForMultipleObjectsEx,
+    PeekMessageW, PostMessageW, RegisterClassW, SendMessageTimeoutW, SetLayeredWindowAttributes,
+    SetParent, SetWindowLongPtrW, SetWindowPos, TranslateMessage, UnregisterClassW, CS_HREDRAW,
+    CS_VREDRAW, GWL_EXSTYLE, GWL_STYLE, GW_HWNDPREV, HMENU, HTTRANSPARENT, LWA_ALPHA,
+    MA_NOACTIVATEANDEAT, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, SMTO_NORMAL,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_HIDEWINDOW,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, WINDOWPOS,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY, WM_ERASEBKGND, WM_HOTKEY, WM_MOUSEACTIVATE,
     WM_NCHITTEST, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN,
     WS_CLIPSIBLINGS, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
-    WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME, WS_VISIBLE, MsgWaitForMultipleObjectsEx,
-    MWMO_INPUTAVAILABLE, QS_ALLINPUT,
+    WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME, WS_VISIBLE,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -166,6 +166,50 @@ pub fn pump_thread_messages() {
             DispatchMessageW(&msg);
         }
     }
+}
+
+/// Pumps Win32 messages on the main supervisor thread while collecting thread-level WM_HOTKEY IDs.
+pub fn pump_thread_messages_with_hotkeys() -> Vec<i32> {
+    let mut fired = Vec::new();
+    unsafe {
+        let mut msg = MSG::default();
+        while PeekMessageW(&mut msg, HWND::default(), 0, 0, PM_REMOVE).as_bool() {
+            if msg.message == WM_HOTKEY {
+                fired.push(msg.wParam.0 as i32);
+                continue;
+            }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    fired
+}
+
+/// Signals a named Win32 event created by the supervisor once a new worker paints its first frame.
+pub fn signal_named_event(name: &str) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(wide.as_ptr())) {
+            let _ = SetEvent(ev);
+            let _ = CloseHandle(ev);
+        }
+    }
+}
+
+/// Returns the current Progman HWND raw value (0 if Explorer shell is not ready yet).
+pub fn current_progman_hwnd() -> isize {
+    unsafe {
+        FindWindowW(w!("Progman"), PCWSTR::null())
+            .map(|h| h.0 as isize)
+            .unwrap_or(0)
+    }
+}
+
+/// Checks whether Explorer's desktop shell (Progman/WorkerW + display list) is ready for embedding.
+pub fn is_desktop_shell_ready() -> bool {
+    current_progman_hwnd() != 0 && find_desktop_target().is_ok() && !enumerate_monitors().is_empty()
 }
 
 /// Sleeps up to `max_ms` while waking immediately on any Win32 input/window message.

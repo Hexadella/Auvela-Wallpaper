@@ -1,7 +1,7 @@
 use crate::config::FitMode;
 use crate::desktop::{
-    lower_thread_priority, pump_thread_messages, trim_process_memory, wait_with_message_pump,
-    EmbeddedHost,
+    lower_thread_priority, pump_thread_messages, signal_named_event, trim_process_memory,
+    wait_with_message_pump, EmbeddedHost,
 };
 use bytemuck::{Pod, Zeroable};
 use raw_window_handle::{
@@ -95,8 +95,9 @@ fn init_wgpu_device(
         &wgpu::DeviceDescriptor {
             label: Some("rust-wpp-device"),
             required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_defaults(),
-            // Cap DX12 suballocator blocks to 2-4 MiB (matching frame-rust) instead of 64-256 MiB slabs.
+            // Preserve adapter max texture resolution (up to 16384px) so 2K/4K/8K images never hit the 2048px downlevel cap.
+            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+            // Cap DX12 suballocator blocks to 2-4 MiB instead of 64-256 MiB default slabs.
             memory_hints: wgpu::MemoryHints::Manual {
                 suballocated_device_memory_block_size: (2 * 1024 * 1024)..(4 * 1024 * 1024),
             },
@@ -137,6 +138,7 @@ fn init_wgpu_device(
     Ok((surface, device, queue, config))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_shader_loop(
     host: &EmbeddedHost,
     width: u32,
@@ -145,6 +147,7 @@ pub fn run_shader_loop(
     igpu_first: bool,
     stop: Arc<AtomicBool>,
     control: Arc<Mutex<RenderControl>>,
+    ready_event: Option<String>,
 ) -> Result<(), String> {
     let source = fs::read_to_string(&wgsl_path)
         .map_err(|e| format!("Failed reading shader {}: {}", wgsl_path, e))?;
@@ -300,6 +303,9 @@ pub fn run_shader_loop(
                 if !rendered_once {
                     rendered_once = true;
                     host.show();
+                    if let Some(ref ev) = ready_event {
+                        signal_named_event(ev);
+                    }
                     lower_thread_priority();
                     // Reclaim naga shader compiler and DX12 init heap pages once pipeline is live.
                     trim_process_memory();
@@ -390,6 +396,7 @@ fn compute_fit_scale(fit: &FitMode, img_w: f32, img_h: f32, win_w: f32, win_h: f
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_image_loop(
     host: &EmbeddedHost,
     width: u32,
@@ -398,15 +405,23 @@ pub fn run_image_loop(
     igpu_first: bool,
     stop: Arc<AtomicBool>,
     control: Arc<Mutex<RenderControl>>,
+    ready_event: Option<String>,
 ) -> Result<(), String> {
     let dyn_img = image::open(&img_path)
         .map_err(|e| format!("Failed opening image {}: {}", img_path, e))?;
-    let rgba = dyn_img.to_rgba8();
-    let (img_w, img_h) = rgba.dimensions();
 
     pump_thread_messages();
     let (surface, device, queue, config) = init_wgpu_device(host.hwnd, width, height, igpu_first)?;
     host.ensure_behind_icons();
+
+    let max_dim = device.limits().max_texture_dimension_2d.max(2048);
+    let dyn_img = if dyn_img.width() > max_dim || dyn_img.height() > max_dim {
+        dyn_img.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3)
+    } else {
+        dyn_img
+    };
+    let rgba = dyn_img.to_rgba8();
+    let (img_w, img_h) = rgba.dimensions();
 
     let size = wgpu::Extent3d {
         width: img_w,
@@ -578,43 +593,52 @@ pub fn run_image_loop(
                 _pad: [0.0, 0.0],
             };
             queue.write_buffer(&uniform_buf, 0, bytemuck::bytes_of(&u));
-            if let Ok(frame) = surface.get_current_texture() {
-                let suboptimal = frame.suboptimal;
-                let view = frame
-                    .texture
-                    .create_view(&wgpu::TextureViewDescriptor::default());
-                let mut encoder =
-                    device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-                {
-                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("img-pass"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: &view,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        depth_stencil_attachment: None,
-                        timestamp_writes: None,
-                        occlusion_query_set: None,
-                    });
-                    pass.set_pipeline(&pipeline);
-                    pass.set_bind_group(0, &bg, &[]);
-                    pass.draw(0..3, 0..1);
+            match surface.get_current_texture() {
+                Ok(frame) => {
+                    let suboptimal = frame.suboptimal;
+                    let view = frame
+                        .texture
+                        .create_view(&wgpu::TextureViewDescriptor::default());
+                    let mut encoder =
+                        device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                    {
+                        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("img-pass"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: &view,
+                                resolve_target: None,
+                                ops: wgpu::Operations {
+                                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                    store: wgpu::StoreOp::Store,
+                                },
+                            })],
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                        });
+                        pass.set_pipeline(&pipeline);
+                        pass.set_bind_group(0, &bg, &[]);
+                        pass.draw(0..3, 0..1);
+                    }
+                    queue.submit(std::iter::once(encoder.finish()));
+                    frame.present();
+                    if suboptimal {
+                        surface.configure(&device, &config);
+                    }
+                    if last_fit.is_none() {
+                        host.show();
+                        if let Some(ref ev) = ready_event {
+                            signal_named_event(ev);
+                        }
+                        lower_thread_priority();
+                        trim_process_memory();
+                    }
+                    last_fit = Some(cur_fit);
                 }
-                queue.submit(std::iter::once(encoder.finish()));
-                frame.present();
-                if suboptimal {
+                Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
                     surface.configure(&device, &config);
                 }
-                if last_fit.is_none() {
-                    host.show();
-                    lower_thread_priority();
-                    trim_process_memory();
-                }
-                last_fit = Some(cur_fit);
+                Err(_) => {}
             }
         }
         wait_with_message_pump(120);
