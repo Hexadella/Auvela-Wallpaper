@@ -1,5 +1,6 @@
 ﻿# Builds Auvela Wallpaper release binary, Portable ZIP, and Inno Setup Windows installer into dist\
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
