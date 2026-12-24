@@ -6,11 +6,13 @@ use windows::core::PCWSTR;
 use windows::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
     WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
-    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_QUERY_FLAG_NUMBER,
-    WINHTTP_QUERY_STATUS_CODE,
+    WinHttpSetOption, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE,
+    WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_NEVER,
+    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
 };
 
 const MAX_ONLINE_DOWNLOAD_BYTES: usize = 80 * 1024 * 1024;
+const ALLOWED_ONLINE_HOSTS: &[&str] = &["wallhaven.cc", "w.wallhaven.cc", "th.wallhaven.cc"];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct OnlineWallpaper {
@@ -53,21 +55,64 @@ fn url_encode_query(input: &str) -> String {
 }
 
 fn parse_https_url(url: &str) -> Result<(String, u16, String), String> {
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("URL contains invalid control or whitespace characters.".into());
+    }
     let rest = url
         .strip_prefix("https://")
         .ok_or_else(|| "Only https:// URLs are allowed for online downloads.".to_string())?;
-    let (host_port, path) = match rest.find('/') {
+    let (host_port, path) = match rest.find(['/', '?', '#']) {
+        Some(idx) if rest.as_bytes()[idx] == b'/' => (&rest[..idx], &rest[idx..]),
+        Some(idx) if rest.as_bytes()[idx] == b'?' => (&rest[..idx], &rest[idx..]),
         Some(idx) => (&rest[..idx], &rest[idx..]),
         None => (rest, "/"),
     };
-    let (host, port) = match host_port.split_once(':') {
-        Some((h, p)) => (h.to_string(), p.parse::<u16>().unwrap_or(443)),
-        None => (host_port.to_string(), 443u16),
-    };
-    if host.is_empty() {
-        return Err("Empty host in URL.".into());
+    if host_port.is_empty()
+        || host_port.contains('@')
+        || host_port.contains('\\')
+        || host_port.contains('#')
+    {
+        return Err("Invalid host authority in URL.".into());
     }
-    Ok((host, port, path.to_string()))
+    let (host_raw, port) = match host_port.split_once(':') {
+        Some((h, p)) => {
+            let parsed = p
+                .parse::<u16>()
+                .map_err(|_| "Invalid port in URL.".to_string())?;
+            if parsed != 443 {
+                return Err("Only HTTPS port 443 is allowed for online downloads.".into());
+            }
+            (h, parsed)
+        }
+        None => (host_port, 443u16),
+    };
+    let host = host_raw.to_ascii_lowercase();
+    if !ALLOWED_ONLINE_HOSTS.iter().any(|allowed| host == *allowed) {
+        return Err(format!("Host '{}' is not in the allowed wallpaper gallery list.", host));
+    }
+    let normalized_path = if path.starts_with('/') {
+        path.split('#').next().unwrap_or("/").to_string()
+    } else if path.starts_with('?') {
+        format!("/{}", path.split('#').next().unwrap_or(""))
+    } else {
+        "/".to_string()
+    };
+    Ok((host, port, normalized_path))
+}
+
+fn matches_expected_magic(ext: &str, bytes: &[u8]) -> bool {
+    match ext.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => bytes.len() >= 3 && bytes[..3] == [0xFF, 0xD8, 0xFF],
+        "png" => {
+            bytes.len() >= 8
+                && bytes[..8] == [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]
+        }
+        "webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+        "gif" => bytes.len() >= 6 && (&bytes[..6] == b"GIF87a" || &bytes[..6] == b"GIF89a"),
+        "mp4" => bytes.len() >= 12 && &bytes[4..8] == b"ftyp",
+        "webm" => bytes.len() >= 4 && bytes[..4] == [0x1A, 0x45, 0xDF, 0xA3],
+        _ => false,
+    }
 }
 
 fn https_get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
@@ -77,6 +122,8 @@ fn https_get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let verb_w = to_wide("GET");
     let path_w = to_wide(&path);
 
+    // SAFETY: WinHTTP handles are checked non-null, wrapped in RAII `WinHttpHandle` for
+    // deterministic cleanup, and all wide-string buffers outlive the FFI calls.
     unsafe {
         let session = WinHttpHandle(WinHttpOpen(
             PCWSTR(ua_w.as_ptr()),
@@ -107,6 +154,14 @@ fn https_get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
             return Err("WinHttpOpenRequest failed.".into());
         }
 
+        let redirect_policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes();
+        WinHttpSetOption(
+            Some(req.0 as *const c_void),
+            WINHTTP_OPTION_REDIRECT_POLICY,
+            Some(&redirect_policy),
+        )
+        .map_err(|e| format!("Failed configuring redirect policy: {}", e))?;
+
         WinHttpSendRequest(req.0, None, None, 0, 0, 0)
             .map_err(|e| format!("Network request failed: {}", e))?;
         WinHttpReceiveResponse(req.0, std::ptr::null_mut())
@@ -114,16 +169,17 @@ fn https_get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
 
         let mut status: u32 = 0;
         let mut status_len = std::mem::size_of::<u32>() as u32;
-        let _ = WinHttpQueryHeaders(
+        WinHttpQueryHeaders(
             req.0,
             WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
             PCWSTR::null(),
             Some(&mut status as *mut u32 as *mut c_void),
             &mut status_len,
             std::ptr::null_mut(),
-        );
-        if status >= 400 {
-            return Err(format!("Remote server returned HTTP {}", status));
+        )
+        .map_err(|e| format!("Failed reading HTTP status header: {}", e))?;
+        if status != 200 {
+            return Err(format!("Remote server returned unexpected HTTP {}", status));
         }
 
         let mut out = Vec::new();
@@ -187,9 +243,14 @@ pub fn search_wallhaven(query: &str, page: u32) -> Result<Vec<OnlineWallpaper>, 
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            if id.is_empty() || download_url.is_empty() {
+            if id.is_empty() || download_url.is_empty() || parse_https_url(&download_url).is_err() {
                 continue;
             }
+            let thumb = if !thumb.is_empty() && parse_https_url(&thumb).is_ok() {
+                thumb
+            } else {
+                String::new()
+            };
             let resolution = item
                 .get("resolution")
                 .and_then(|v| v.as_str())
@@ -218,13 +279,83 @@ pub fn search_wallhaven(query: &str, page: u32) -> Result<Vec<OnlineWallpaper>, 
 }
 
 pub fn download_online_file(url: &str, dest_path: &Path) -> Result<u64, String> {
+    let ext = dest_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
     let bytes = https_get_bytes(url, MAX_ONLINE_DOWNLOAD_BYTES)?;
     if bytes.len() < 256 {
         return Err("Downloaded file is empty or invalid.".into());
+    }
+    if !matches_expected_magic(&ext, &bytes) {
+        return Err(format!(
+            "Downloaded content does not match expected .{} media signature.",
+            ext
+        ));
     }
     if let Some(parent) = dest_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     fs::write(dest_path, &bytes).map_err(|e| format!("Failed saving downloaded file: {}", e))?;
     Ok(bytes.len() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_https_url_enforces_wallhaven_allowlist_and_port_443() {
+        let (h1, p1, path1) =
+            parse_https_url("https://wallhaven.cc/api/v1/search?q=space").expect("api host");
+        assert_eq!(h1, "wallhaven.cc");
+        assert_eq!(p1, 443);
+        assert_eq!(path1, "/api/v1/search?q=space");
+
+        let (h2, p2, path2) =
+            parse_https_url("https://w.wallhaven.cc/full/ab/wallhaven-ab1234.jpg")
+                .expect("media host");
+        assert_eq!(h2, "w.wallhaven.cc");
+        assert_eq!(p2, 443);
+        assert_eq!(path2, "/full/ab/wallhaven-ab1234.jpg");
+
+        let (h3, p3, _) =
+            parse_https_url("https://TH.WALLHAVEN.CC:443/lg/ab/ab1234.jpg").expect("thumb host");
+        assert_eq!(h3, "th.wallhaven.cc");
+        assert_eq!(p3, 443);
+
+        // Non-HTTPS, non-443 ports, loopback/private IPs, spoofed hosts, userinfo rejected
+        assert!(parse_https_url("http://w.wallhaven.cc/full/ab/x.jpg").is_err());
+        assert!(parse_https_url("https://w.wallhaven.cc:8443/full/ab/x.jpg").is_err());
+        assert!(parse_https_url("https://w.wallhaven.cc:abc/full/ab/x.jpg").is_err());
+        assert!(parse_https_url("https://127.0.0.1/secret.jpg").is_err());
+        assert!(parse_https_url("https://localhost/secret.jpg").is_err());
+        assert!(parse_https_url("https://169.254.169.254/latest/meta-data.jpg").is_err());
+        assert!(parse_https_url("https://evil.example/a.jpg").is_err());
+        assert!(parse_https_url("https://wallhaven.cc.evil.example/a.jpg").is_err());
+        assert!(parse_https_url("https://wallhaven.cc@evil.example/a.jpg").is_err());
+        assert!(parse_https_url("https://w.wallhaven.cc/a.jpg\r\nX-Injected: 1").is_err());
+    }
+
+    #[test]
+    fn matches_expected_magic_validates_media_signatures() {
+        assert!(matches_expected_magic("jpg", &[0xFF, 0xD8, 0xFF, 0xE0, 0x00]));
+        assert!(matches_expected_magic("jpeg", &[0xFF, 0xD8, 0xFF, 0xE1]));
+        assert!(matches_expected_magic(
+            "png",
+            &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00]
+        ));
+        assert!(matches_expected_magic("webp", b"RIFF\x10\x00\x00\x00WEBP"));
+        assert!(matches_expected_magic("gif", b"GIF89a\x01\x00"));
+        assert!(matches_expected_magic("mp4", b"\x00\x00\x00\x18ftypmp42"));
+        assert!(matches_expected_magic("webm", &[0x1A, 0x45, 0xDF, 0xA3, 0x01]));
+
+        // Spoofed payloads (HTML, Windows PE executable, JSON) rejected
+        assert!(!matches_expected_magic("jpg", b"<html><script>alert(1)</script></html>"));
+        assert!(!matches_expected_magic("png", b"MZ\x90\x00\x03\x00\x00\x00\x04\x00"));
+        assert!(!matches_expected_magic("webp", b"RIFF\x10\x00\x00\x00WAVE"));
+        assert!(!matches_expected_magic("mp4", b"{\"secret\":\"token\"}"));
+        assert!(!matches_expected_magic("exe", b"MZ\x90\x00\x03\x00"));
+    }
 }
