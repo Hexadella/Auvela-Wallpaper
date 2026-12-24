@@ -441,7 +441,7 @@ fn handle_api_client(
             serve_safe_file(&mut stream, &app_data_dir().join("thumbs"), rel);
         }
         ("GET", "/api/state") => {
-            let mut st = shared.lock().unwrap();
+            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
             st.engine.refresh_monitors();
             let last_error = st.engine.get_last_error();
             let storage_root = library_storage_dir();
@@ -473,7 +473,7 @@ fn handle_api_client(
         }
         ("POST", "/api/apply") => {
             if let Ok(req) = serde_json::from_slice::<ApplyReq>(&body) {
-                let mut st = shared.lock().unwrap();
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                 st.engine.refresh_monitors();
                 if req.target == "all" {
                     let ids: Vec<String> = st.engine.monitors.iter().map(|m| m.id.clone()).collect();
@@ -492,14 +492,14 @@ fn handle_api_client(
             }
         }
         ("POST", "/api/pause") => {
-            let mut st = shared.lock().unwrap();
+            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
             let next = !st.engine.global_paused;
             let cfg_c = st.config.clone();
             st.engine.set_global_paused(next, &cfg_c);
             send_json(&mut stream, 200, &serde_json::json!({ "global_paused": next }));
         }
         ("POST", "/api/next") => {
-            let mut st = shared.lock().unwrap();
+            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
             st.engine.refresh_monitors();
             let mons = st.engine.monitors.clone();
             let picked = crate::scheduler::advance_next_wallpaper(&mut st.config, &mons);
@@ -539,7 +539,7 @@ fn handle_api_client(
             }
         }
         ("POST", "/api/stop-all") => {
-            let mut st = shared.lock().unwrap();
+            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
             st.config.assignments.clear();
             let _ = save_config(&st.config);
             st.engine.stop_all();
@@ -547,7 +547,7 @@ fn handle_api_client(
         }
         ("POST", "/api/item/update") => {
             if let Ok(req) = serde_json::from_slice::<UpdateItemReq>(&body) {
-                let mut st = shared.lock().unwrap();
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(item) = st.config.items.iter_mut().find(|i| i.id == req.id) {
                     if let Some(v) = req.fav {
                         item.fav = v;
@@ -630,7 +630,7 @@ fn handle_api_client(
         }
         ("POST", "/api/monitors/mode") => {
             if let Ok(req) = serde_json::from_slice::<ModeReq>(&body) {
-                let mut st = shared.lock().unwrap();
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                 st.config.monitor_mode = req.mode;
                 let _ = save_config(&st.config);
                 let cfg_clone = st.config.clone();
@@ -642,7 +642,7 @@ fn handle_api_client(
         }
         ("POST", "/api/settings") => {
             if let Ok(new_settings) = serde_json::from_slice::<Settings>(&body) {
-                let mut st = shared.lock().unwrap();
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                 let startup_changed = st.config.settings.run_startup != new_settings.run_startup;
                 let igpu_changed = st.config.settings.igpu_first != new_settings.igpu_first;
                 if startup_changed {
@@ -736,7 +736,7 @@ fn open_in_explorer_select(file: &Path) {
 
 fn reveal_item_in_explorer(shared: &Arc<Mutex<SharedState>>, id: &str) -> Result<(), String> {
     let (source_path, managed_dir) = {
-        let st = shared.lock().unwrap();
+        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
         let item = st
             .config
             .items
@@ -796,7 +796,7 @@ fn delete_item_permanently(
     id: &str,
 ) -> Result<(u64, bool), String> {
     let (removed_item, thumb_rel) = {
-        let mut st = shared.lock().unwrap();
+        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
         let item = st
             .config
             .items
@@ -855,9 +855,21 @@ fn delete_item_permanently(
     Ok((freed, deleted_disk))
 }
 
+fn is_safe_item_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.contains("..")
+        && !id.contains('/')
+        && !id.contains('\\')
+        && !id.contains(':')
+        && !id.contains('\0')
+}
+
 fn migrate_item_to_library(shared: &Arc<Mutex<SharedState>>, id: &str) -> Result<u64, String> {
+    if !is_safe_item_id(id) {
+        return Err("ID item tidak valid.".into());
+    }
     let item = {
-        let st = shared.lock().unwrap();
+        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
         st.config
             .items
             .iter()
@@ -865,6 +877,9 @@ fn migrate_item_to_library(shared: &Arc<Mutex<SharedState>>, id: &str) -> Result
             .cloned()
             .ok_or_else(|| "Item tidak ditemukan.".to_string())?
     };
+    if !is_safe_item_id(&item.id) {
+        return Err("ID item tidak valid.".into());
+    }
     if item.builtin {
         return Err("Wallpaper bawaan sudah tersimpan di folder aplikasi.".into());
     }
@@ -876,7 +891,7 @@ fn migrate_item_to_library(shared: &Arc<Mutex<SharedState>>, id: &str) -> Result
         fs::create_dir_all(&vault_dir).map_err(|e| e.to_string())?;
         let _ = fs::write(vault_dir.join("url.txt"), &item.source_path);
         let bytes = dir_size_bytes(&vault_dir);
-        let mut st = shared.lock().unwrap();
+        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(it) = st.config.items.iter_mut().find(|i| i.id == id) {
             it.managed_dir = Some(vault_dir.to_string_lossy().into_owned());
         }
@@ -892,7 +907,7 @@ fn migrate_item_to_library(shared: &Arc<Mutex<SharedState>>, id: &str) -> Result
     let new_entry = copy_into_vault(&src, &item.kind, &vault_dir)?;
     let bytes = dir_size_bytes(&vault_dir);
 
-    let mut st = shared.lock().unwrap();
+    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(it) = st.config.items.iter_mut().find(|i| i.id == id) {
         it.source_path = new_entry.to_string_lossy().into_owned();
         it.managed_dir = Some(vault_dir.to_string_lossy().into_owned());
@@ -908,7 +923,7 @@ fn save_captured_thumb(
     id: &str,
     data_url: &str,
 ) -> Result<String, String> {
-    if id.contains("..") || id.contains('/') || id.contains('\\') || id.contains(':') {
+    if !is_safe_item_id(id) {
         return Err("Invalid item id".into());
     }
     let (ext, b64) = if let Some(rest) = data_url.strip_prefix("data:image/jpeg;base64,") {
@@ -931,7 +946,7 @@ fn save_captured_thumb(
     fs::write(&thumb_file, &bytes).map_err(|e| e.to_string())?;
     let thumb_url = format!("/thumbs/{}", thumb_name);
 
-    let mut st = shared.lock().unwrap();
+    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(item) = st.config.items.iter_mut().find(|i| i.id == id) {
         item.thumb = thumb_url.clone();
         let _ = save_config(&st.config);
@@ -988,7 +1003,7 @@ fn register_remote_url(
     fs::create_dir_all(&vault_dir).map_err(|e| e.to_string())?;
     let _ = fs::write(vault_dir.join("url.txt"), url);
 
-    let mut st = shared.lock().unwrap();
+    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
     let next_order = st
         .config
         .items
@@ -1610,7 +1625,7 @@ fn register_local_file(
     };
 
     let downscale_4k = {
-        let st = shared.lock().unwrap();
+        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
         st.config.settings.downscale_4k_on_import
     };
     let mut downscaled_1080p = false;
@@ -1741,7 +1756,7 @@ fn register_local_file(
         WallpaperKind::Shader => ("/assets/glass-waves.jpg".into(), "Native GPU".into()),
     };
 
-    let mut st = shared.lock().unwrap();
+    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
     let next_order = st
         .config
         .items
@@ -1877,7 +1892,7 @@ fn serve_web_preview(
         return;
     }
     let source_path = {
-        let st = shared.lock().unwrap();
+        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
         st.config
             .items
             .iter()
@@ -1899,18 +1914,20 @@ fn serve_web_preview(
         decoded_rel.as_str()
     };
     let full = root_dir.join(target_rel);
-    if let (Ok(root_c), Ok(full_c)) = (fs::canonicalize(root_dir), fs::canonicalize(&full)) {
-        if !full_c.starts_with(&root_c) {
-            send_preview_error(stream, api_port, 403, "Forbidden");
-            return;
-        }
+    let (Ok(root_c), Ok(full_c)) = (fs::canonicalize(root_dir), fs::canonicalize(&full)) else {
+        send_preview_error(stream, api_port, 404, "Preview file not found");
+        return;
+    };
+    if !full_c.starts_with(&root_c) || !full_c.is_file() {
+        send_preview_error(stream, api_port, 403, "Forbidden");
+        return;
     }
-    match fs::read(&full) {
+    match fs::read(&full_c) {
         Ok(bytes) => send_preview_raw(
             stream,
             api_port,
             200,
-            crate::web_backend::mime_for_path(&full),
+            crate::web_backend::mime_for_path(&full_c),
             &bytes,
         ),
         Err(_) => send_preview_error(stream, api_port, 404, "Preview file not found"),
@@ -1948,15 +1965,17 @@ fn serve_safe_file(stream: &mut TcpStream, base: &Path, rel: &str) {
         return;
     }
     let full = base.join(rel);
-    if let (Ok(base_c), Ok(full_c)) = (fs::canonicalize(base), fs::canonicalize(&full)) {
-        if !full_c.starts_with(&base_c) {
-            send_error(stream, 403, "Forbidden");
-            return;
-        }
+    let (Ok(base_c), Ok(full_c)) = (fs::canonicalize(base), fs::canonicalize(&full)) else {
+        send_error(stream, 404, "Asset not found");
+        return;
+    };
+    if !full_c.starts_with(&base_c) || !full_c.is_file() {
+        send_error(stream, 403, "Forbidden");
+        return;
     }
-    match fs::read(&full) {
+    match fs::read(&full_c) {
         Ok(bytes) => {
-            let mime = match full.extension().and_then(|e| e.to_str()).unwrap_or("") {
+            let mime = match full_c.extension().and_then(|e| e.to_str()).unwrap_or("") {
                 "jpg" | "jpeg" => "image/jpeg",
                 "png" => "image/png",
                 "webp" => "image/webp",
@@ -2502,5 +2521,17 @@ mod tests {
         assert_eq!(tar.file_name().and_then(|n| n.to_str()), Some("tar.exe"));
 
         assert_eq!(FFMPEG_PROTOCOL_WHITELIST, ["-protocol_whitelist", "file,crypto,data"]);
+    }
+
+    #[test]
+    fn item_id_validator_rejects_traversal_and_separators() {
+        assert!(is_safe_item_id("local-1797899893030"));
+        assert!(is_safe_item_id("copper-dunes"));
+        assert!(!is_safe_item_id(""));
+        assert!(!is_safe_item_id("../escape"));
+        assert!(!is_safe_item_id("a/b"));
+        assert!(!is_safe_item_id(r"a\b"));
+        assert!(!is_safe_item_id("C:evil"));
+        assert!(!is_safe_item_id("bad\0id"));
     }
 }

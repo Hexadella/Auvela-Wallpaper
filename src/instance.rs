@@ -22,6 +22,8 @@ impl SingleInstanceGuard {
             .chain(std::iter::once(0))
             .collect();
 
+        // SAFETY: `mutex_w` and `event_w` are NUL-terminated UTF-16 strings outliving Win32 calls;
+        // every created/opened handle is closed on error or in Drop.
         unsafe {
             let mutex = CreateMutexW(None, false, PCWSTR(mutex_w.as_ptr()))
                 .map_err(|e| format!("CreateMutexW failed: {}", e))?;
@@ -58,6 +60,7 @@ impl SingleInstanceGuard {
 
 impl Drop for SingleInstanceGuard {
     fn drop(&mut self) {
+        // SAFETY: Handles are owned exclusively by `SingleInstanceGuard` and closed at most once.
         unsafe {
             if !self.activate_event.is_invalid() {
                 let _ = CloseHandle(self.activate_event);

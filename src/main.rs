@@ -38,6 +38,7 @@ struct OleGuard(bool);
 impl OleGuard {
     fn init() -> Self {
         // OleInitialize initializes STA COM AND OLE Drag-and-Drop (required by wry RegisterDragDrop).
+        // SAFETY: Initializes STA COM and OLE drag-and-drop for this main UI thread; paired with OleUninitialize in Drop.
         let ok = unsafe { OleInitialize(None).is_ok() };
         Self(ok)
     }
@@ -45,6 +46,7 @@ impl OleGuard {
 impl Drop for OleGuard {
     fn drop(&mut self) {
         if self.0 {
+            // SAFETY: Paired with successful OleInitialize on this same thread.
             unsafe {
                 OleUninitialize();
             }
@@ -106,7 +108,7 @@ fn main() {
     let shared_watch = shared.clone();
     thread::spawn(move || loop {
         let (should_monitor, settings, check_audio, worker_pids) = {
-            let st = shared_watch.lock().unwrap();
+            let st = shared_watch.lock().unwrap_or_else(|e| e.into_inner());
             let active_or_stopped = st.engine.has_active_workers() || st.engine.app_stopped;
             let need_audio = st.config.settings.smart_audio_mute
                 && st.engine.has_unmuted_video_worker(&st.config);
@@ -131,7 +133,7 @@ fn main() {
             false
         };
 
-        let mut st = shared_watch.lock().unwrap();
+        let mut st = shared_watch.lock().unwrap_or_else(|e| e.into_inner());
         let cfg_clone = st.config.clone();
         if st.engine.auto_paused != snap.paused
             || st.engine.app_stopped != snap.stop_and_free_ram
@@ -152,7 +154,7 @@ fn main() {
     let mut tray_handles = tray::create_tray(&initial_lang).ok();
     let mut hotkey_mgr = HotkeyManager::new();
     {
-        let st = shared.lock().unwrap();
+        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
         hotkey_mgr.sync(&st.config.settings.hotkeys);
     }
     let mut wp_scheduler = WallpaperScheduler::new();
@@ -171,12 +173,12 @@ fn main() {
         let fired_hotkeys = desktop::pump_thread_messages_with_hotkeys();
         for hk in fired_hotkeys {
             if hk == HOTKEY_PAUSE_ID {
-                let mut st = shared.lock().unwrap();
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                 let next = !st.engine.global_paused;
                 let cfg_c = st.config.clone();
                 st.engine.set_global_paused(next, &cfg_c);
             } else if hk == HOTKEY_NEXT_ID {
-                let mut st = shared.lock().unwrap();
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                 st.engine.refresh_monitors();
                 let mons = st.engine.monitors.clone();
                 if advance_next_wallpaper(&mut st.config, &mons).is_some() {
@@ -193,7 +195,12 @@ fn main() {
             if session.close_requested() {
                 drop(ui_session.take());
                 desktop::trim_process_memory();
-                let keep_in_tray = shared.lock().unwrap().config.settings.close_to_tray;
+                let keep_in_tray = shared
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .config
+                    .settings
+                    .close_to_tray;
                 if !keep_in_tray {
                     break 'main_loop;
                 }
@@ -216,12 +223,12 @@ fn main() {
                         ui_session = UiSession::open(port, shared.clone()).ok();
                     }
                 } else if ev_id == th.pause_id {
-                    let mut st = shared.lock().unwrap();
+                    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                     let next = !st.engine.global_paused;
                     let cfg_c = st.config.clone();
                     st.engine.set_global_paused(next, &cfg_c);
                 } else if ev_id == th.next_id {
-                    let mut st = shared.lock().unwrap();
+                    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                     st.engine.refresh_monitors();
                     let mons = st.engine.monitors.clone();
                     if advance_next_wallpaper(&mut st.config, &mons).is_some() {
@@ -231,7 +238,7 @@ fn main() {
                         wp_scheduler.reset_timer();
                     }
                 } else if ev_id == th.stop_id {
-                    let mut st = shared.lock().unwrap();
+                    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                     st.config.assignments.clear();
                     let _ = save_config(&st.config);
                     st.engine.stop_all();
@@ -252,7 +259,7 @@ fn main() {
             }
 
             let desired_lang = {
-                let mut st = shared.lock().unwrap();
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                 st.engine.reap_retiring();
                 hotkey_mgr.sync(&st.config.settings.hotkeys);
 
@@ -281,6 +288,7 @@ fn main() {
         }
 
         // Kernel sleep (~0.0% CPU idle) waking immediately on messages, hotkeys, or second-instance launch.
+        // SAFETY: `wake_handle` (when Some) is a valid Win32 Event handle owned by `single_instance` for this scope.
         let wake_fired = unsafe {
             if let Some(h) = wake_handle {
                 let handles = [h];
@@ -306,5 +314,5 @@ fn main() {
     }
 
     drop(ui_session.take());
-    shared.lock().unwrap().engine.stop_all();
+    shared.lock().unwrap_or_else(|e| e.into_inner()).engine.stop_all();
 }

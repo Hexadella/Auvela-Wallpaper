@@ -26,11 +26,16 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const RETIRING_TIMEOUT: Duration = Duration::from_secs(4);
 
 struct OwnedJobObject(HANDLE);
+// SAFETY: Win32 Job Object handles are kernel handles safe to send/share across threads;
+// the handle is only closed once in Drop.
 unsafe impl Send for OwnedJobObject {}
+// SAFETY: All Win32 operations on Job Object handles are thread-safe kernel calls.
 unsafe impl Sync for OwnedJobObject {}
 
 impl OwnedJobObject {
     fn new_kill_on_close() -> Option<Self> {
+        // SAFETY: `info` is properly initialized and sized for SetInformationJobObject;
+        // on failure `handle` is closed immediately before returning None.
         unsafe {
             let handle = CreateJobObjectW(None, PCWSTR::null()).ok()?;
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -52,6 +57,7 @@ impl OwnedJobObject {
 
     fn assign(&self, child: &Child) {
         let proc_h = HANDLE(child.as_raw_handle());
+        // SAFETY: Both `self.0` and `proc_h` are valid live Win32 handles for the duration of the call.
         unsafe {
             let _ = AssignProcessToJobObject(self.0, proc_h);
         }
@@ -61,6 +67,7 @@ impl OwnedJobObject {
 impl Drop for OwnedJobObject {
     fn drop(&mut self) {
         if !self.0.is_invalid() {
+            // SAFETY: `self.0` is owned exclusively by this struct and closed once on drop.
             unsafe {
                 let _ = CloseHandle(self.0);
             }
@@ -69,16 +76,20 @@ impl Drop for OwnedJobObject {
 }
 
 struct OwnedNamedEvent(HANDLE);
+// SAFETY: Win32 Event kernel handles are safe to move across threads and closed once in Drop.
 unsafe impl Send for OwnedNamedEvent {}
+// SAFETY: WaitForSingleObject on a valid Win32 Event handle is thread-safe.
 unsafe impl Sync for OwnedNamedEvent {}
 
 impl OwnedNamedEvent {
     fn create(name: &str) -> Option<Self> {
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: `wide` is NUL-terminated UTF-16 and outlives the CreateEventW call.
         unsafe { CreateEventW(None, true, false, PCWSTR(wide.as_ptr())).ok().map(Self) }
     }
 
     fn is_signaled(&self) -> bool {
+        // SAFETY: `self.0` is a valid owned Event handle with 0ms non-blocking poll.
         unsafe { WaitForSingleObject(self.0, 0) == WAIT_OBJECT_0 }
     }
 }
@@ -86,6 +97,7 @@ impl OwnedNamedEvent {
 impl Drop for OwnedNamedEvent {
     fn drop(&mut self) {
         if !self.0.is_invalid() {
+            // SAFETY: `self.0` is owned exclusively by this struct and closed once on drop.
             unsafe {
                 let _ = CloseHandle(self.0);
             }
@@ -210,7 +222,7 @@ impl WallpaperEngine {
     }
 
     pub fn get_last_error(&self) -> Option<String> {
-        self.last_error.lock().unwrap().clone()
+        self.last_error.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Reaps retired hotswap workers once the replacement worker signals Frame 1 readiness.
@@ -243,7 +255,7 @@ impl WallpaperEngine {
     pub fn sync_from_config(&mut self, cfg: &AppConfig) {
         self.reap_retiring();
         self.refresh_monitors();
-        *self.last_error.lock().unwrap() = None;
+        *self.last_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
 
         if self.app_stopped {
             self.stop_all_silent();
@@ -296,6 +308,7 @@ impl WallpaperEngine {
                 smart_muted,
                 fps_limit: cfg.settings.fps_limit,
                 fit: item.fit.clone(),
+                web_keyboard_input: cfg.settings.web_keyboard_input,
             };
 
             if let Some(worker) = self.workers.get_mut(&key) {
@@ -328,6 +341,7 @@ impl WallpaperEngine {
                     volume: item.volume,
                     paused,
                     smart_muted,
+                    web_keyboard_input: cfg.settings.web_keyboard_input,
                     ready_event: event_name,
                 };
 
@@ -343,7 +357,8 @@ impl WallpaperEngine {
                         }
                     }
                     Err(e) => {
-                        *self.last_error.lock().unwrap() = Some(format!("{} failed: {}", item.title, e));
+                        *self.last_error.lock().unwrap_or_else(|e| e.into_inner()) =
+                            Some(format!("{} failed: {}", item.title, e));
                         if let Some(mut old) = old_opt {
                             old.shutdown();
                         }
@@ -405,6 +420,7 @@ impl WallpaperEngine {
                     smart_muted,
                     fps_limit: cfg.settings.fps_limit,
                     fit: item.fit.clone(),
+                    web_keyboard_input: cfg.settings.web_keyboard_input,
                 };
                 worker.send_msg(&msg);
                 worker.last_sent = msg;

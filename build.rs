@@ -6,11 +6,17 @@ fn main() {
     println!("cargo:rerun-if-changed=app.rc");
     println!("cargo:rerun-if-changed=design/assets/rust-wpp.ico");
 
-    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let Ok(out_dir_str) = env::var("OUT_DIR") else {
+        return;
+    };
+    let out_dir = PathBuf::from(out_dir_str);
     let res_file = out_dir.join("app.res");
+    let Some(res_str) = res_file.to_str() else {
+        return;
+    };
 
     let status = Command::new("rc.exe")
-        .args(["/nologo", "/fo", res_file.to_str().unwrap(), "app.rc"])
+        .args(["/nologo", "/fo", res_str, "app.rc"])
         .status();
 
     if let Ok(s) = status {

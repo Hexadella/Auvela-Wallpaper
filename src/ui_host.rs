@@ -67,6 +67,7 @@ struct OwnedIcon(HICON);
 
 impl OwnedIcon {
     fn from_png(png: &[u8], size: i32) -> Option<Self> {
+        // SAFETY: `png` is a valid static PNG slice; returned HICON is owned by OwnedIcon and destroyed on drop.
         unsafe { CreateIconFromResourceEx(png, true, 0x0003_0000, size, size, LR_DEFAULTCOLOR) }
             .ok()
             .map(Self)
@@ -76,6 +77,7 @@ impl OwnedIcon {
 impl Drop for OwnedIcon {
     fn drop(&mut self) {
         if !self.0 .0.is_null() {
+            // SAFETY: HICON is owned exclusively by OwnedIcon and destroyed once.
             unsafe {
                 let _ = DestroyIcon(self.0);
             }
@@ -95,6 +97,8 @@ struct UiWindow {
 
 impl UiWindow {
     fn new(title: &str, width: i32, height: i32) -> Result<Self, String> {
+        // SAFETY: Registers a unique Win32 window class and creates an owned top-level HWND;
+        // `state` is pinned in a Box stored in `UiWindow` and cleared from GWLP_USERDATA before DestroyWindow.
         unsafe {
             let hmodule = GetModuleHandleW(PCWSTR::null())
                 .map_err(|e| format!("GetModuleHandleW failed: {}", e))?;
@@ -198,6 +202,7 @@ impl UiWindow {
 
     fn client_size(&self) -> (u32, u32) {
         let mut r = RECT::default();
+        // SAFETY: `self.hwnd` is a live window owned by `UiWindow` and `r` is a valid stack RECT.
         unsafe {
             let _ = GetClientRect(self.hwnd, &mut r);
         }
@@ -205,6 +210,7 @@ impl UiWindow {
     }
 
     fn focus(&self) {
+        // SAFETY: `self.hwnd` is a live top-level window owned by `UiWindow`.
         unsafe {
             if IsIconic(self.hwnd).as_bool() {
                 let _ = ShowWindow(self.hwnd, SW_RESTORE);
@@ -219,6 +225,7 @@ impl UiWindow {
 impl Drop for UiWindow {
     fn drop(&mut self) {
         self.state.live_resize.borrow_mut().take();
+        // SAFETY: Detaches GWLP_USERDATA before destroying the owned HWND, class, and brush.
         unsafe {
             SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
             let _ = DestroyWindow(self.hwnd);
@@ -235,12 +242,14 @@ impl HasWindowHandle for UiWindow {
         let nz = NonZeroIsize::new(self.hwnd.0 as isize).ok_or(HandleError::Unavailable)?;
         let mut handle = Win32WindowHandle::new(nz);
         handle.hinstance = NonZeroIsize::new(self.hinstance.0 as isize);
+        // SAFETY: `self.hwnd` outlives any borrowed `WindowHandle<'_>`.
         Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(handle)) })
     }
 }
 
 impl HasDisplayHandle for UiWindow {
     fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        // SAFETY: `WindowsDisplayHandle` is a zero-sized marker valid on Windows.
         Ok(unsafe {
             DisplayHandle::borrow_raw(RawDisplayHandle::Windows(WindowsDisplayHandle::new()))
         })

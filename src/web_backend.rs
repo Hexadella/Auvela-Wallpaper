@@ -54,6 +54,7 @@ impl HasWindowHandle for HwndWrapper {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
         let nz = NonZeroIsize::new(self.0 .0 as isize).ok_or(HandleError::Unavailable)?;
         let raw = RawWindowHandle::Win32(Win32WindowHandle::new(nz));
+        // SAFETY: `self.0` is a valid Win32 HWND owned by `EmbeddedHost` for the entire WebView lifetime.
         Ok(unsafe { WindowHandle::borrow_raw(raw) })
     }
 }
@@ -61,6 +62,7 @@ impl HasWindowHandle for HwndWrapper {
 impl HasDisplayHandle for HwndWrapper {
     fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
         let raw = RawDisplayHandle::Windows(WindowsDisplayHandle::new());
+        // SAFETY: `WindowsDisplayHandle` is a zero-sized marker valid on Windows.
         Ok(unsafe { DisplayHandle::borrow_raw(raw) })
     }
 }
@@ -154,6 +156,7 @@ fn is_desktop_class(hwnd: HWND) -> bool {
         return false;
     }
     let mut buf = [0u16; 128];
+    // SAFETY: `hwnd` is non-null and `buf` is a valid 128-u16 writable buffer.
     let len = unsafe { GetClassNameW(hwnd, &mut buf) } as usize;
     let cls = String::from_utf16_lossy(&buf[..len]);
     matches!(
@@ -163,11 +166,13 @@ fn is_desktop_class(hwnd: HWND) -> bool {
 }
 
 fn call_cdp(webview: &WebView, method: &str, params_json: &str) {
+    // SAFETY: `webview.controller()` is a live COM WebView2 controller on this STA thread.
     let Ok(core) = (unsafe { webview.controller().CoreWebView2() }) else {
         return;
     };
     let m_w: Vec<u16> = method.encode_utf16().chain(std::iter::once(0)).collect();
     let p_w: Vec<u16> = params_json.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: Both `m_w` and `p_w` are NUL-terminated UTF-16 buffers outliving the COM call.
     unsafe {
         let _ = core.CallDevToolsProtocolMethod(
             windows_core::PCWSTR(m_w.as_ptr()),
@@ -236,8 +241,10 @@ impl InputForwardState {
         mon_w: i32,
         mon_h: i32,
         dpi_scale: f64,
+        allow_keyboard: bool,
     ) -> bool {
         let mut on_desktop_now = false;
+        // SAFETY: Read-only Win32 cursor/foreground/key-state polling APIs with valid stack buffers.
         unsafe {
             let mut pt = POINT::default();
             if GetCursorPos(&mut pt).is_ok() {
@@ -288,6 +295,11 @@ impl InputForwardState {
                         1,
                     );
                 }
+            }
+
+            if !allow_keyboard {
+                self.pressed_keys.fill(false);
+                return on_desktop_now;
             }
 
             // Forward keyboard shortcuts (e.g. 'S' for settings, Escape, Space) only while desktop has focus.
@@ -362,6 +374,22 @@ fn is_allowed_remote_wallpaper_nav(nav_url: &str, expected_origin: &str) -> bool
         .unwrap_or(false)
 }
 
+fn protocol_response(
+    status: u16,
+    content_type: Option<&'static str>,
+    body: std::borrow::Cow<'static, [u8]>,
+) -> Response<std::borrow::Cow<'static, [u8]>> {
+    let mut builder = Response::builder().status(status);
+    if let Some(ct) = content_type {
+        builder = builder
+            .header("Content-Type", ct)
+            .header("Access-Control-Allow-Origin", "https://rustwpp.localhost");
+    }
+    builder
+        .body(body)
+        .unwrap_or_else(|_| Response::new(std::borrow::Cow::Borrowed(&b""[..])))
+}
+
 pub fn run_web_loop(
     host: &EmbeddedHost,
     mon_x: i32,
@@ -373,6 +401,7 @@ pub fn run_web_loop(
     control: Arc<Mutex<RenderControl>>,
     ready_event: Option<String>,
 ) -> Result<(), String> {
+    // SAFETY: Initializes STA COM for this worker thread; paired with CoUninitialize below when Ok.
     let com_ok = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() };
 
     let res = (|| {
@@ -443,32 +472,23 @@ pub fn run_web_loop(
                     } else {
                         decoded
                     };
-                    if rel.contains("..") || rel.contains('\\') || rel.contains(':') {
-                        return Response::builder()
-                            .status(403)
-                            .body(std::borrow::Cow::Borrowed(&b"Forbidden"[..]))
-                            .unwrap();
+                    if rel.contains("..") || rel.contains('\\') || rel.contains(':') || rel.contains('\0') {
+                        return protocol_response(403, None, std::borrow::Cow::Borrowed(&b"Forbidden"[..]));
                     }
                     let disk_path = root_dir.join(&rel);
-                    if let (Ok(rc), Ok(dc)) = (fs::canonicalize(&root_dir), fs::canonicalize(&disk_path)) {
-                        if !dc.starts_with(&rc) {
-                            return Response::builder()
-                                .status(403)
-                                .body(std::borrow::Cow::Borrowed(&b"Forbidden"[..]))
-                                .unwrap();
-                        }
+                    let (Ok(rc), Ok(dc)) = (fs::canonicalize(&root_dir), fs::canonicalize(&disk_path)) else {
+                        return protocol_response(404, None, std::borrow::Cow::Borrowed(&b"Not Found"[..]));
+                    };
+                    if !dc.starts_with(&rc) || !dc.is_file() {
+                        return protocol_response(403, None, std::borrow::Cow::Borrowed(&b"Forbidden"[..]));
                     }
-                    match fs::read(&disk_path) {
-                        Ok(bytes) => Response::builder()
-                            .status(200)
-                            .header("Content-Type", mime_for_path(&disk_path))
-                            .header("Access-Control-Allow-Origin", "https://rustwpp.localhost")
-                            .body(std::borrow::Cow::Owned(bytes))
-                            .unwrap(),
-                        Err(_) => Response::builder()
-                            .status(404)
-                            .body(std::borrow::Cow::Borrowed(&b"Not Found"[..]))
-                            .unwrap(),
+                    match fs::read(&dc) {
+                        Ok(bytes) => protocol_response(
+                            200,
+                            Some(mime_for_path(&dc)),
+                            std::borrow::Cow::Owned(bytes),
+                        ),
+                        Err(_) => protocol_response(404, None, std::borrow::Cow::Borrowed(&b"Not Found"[..])),
                     }
                 })
                 .with_url(&entry_url)
@@ -476,6 +496,7 @@ pub fn run_web_loop(
                 .map_err(|e| format!("WebView2 HTML gagal: {}", e))?
         };
 
+        // SAFETY: `host.hwnd` is a valid live window owned by `EmbeddedHost`.
         let dpi = unsafe { GetDpiForWindow(host.hwnd) };
         let dpi_scale = if dpi >= 48 { dpi as f64 / 96.0 } else { 1.0 };
 
@@ -496,7 +517,10 @@ pub fn run_web_loop(
                     signal_named_event(ev);
                 }
             }
-            let paused = control.lock().unwrap().paused;
+            let (paused, allow_keyboard) = {
+                let c = control.lock().unwrap_or_else(|e| e.into_inner());
+                (c.paused, c.web_keyboard_input)
+            };
             if paused != was_paused {
                 was_paused = paused;
                 let lvl = if paused {
@@ -522,6 +546,7 @@ pub fn run_web_loop(
                 width as i32,
                 height as i32,
                 dpi_scale,
+                allow_keyboard,
             );
 
             if trimmed_stage == 0 && started.elapsed() >= Duration::from_secs(2) {
@@ -544,6 +569,7 @@ pub fn run_web_loop(
     })();
 
     if com_ok {
+        // SAFETY: Paired with successful `CoInitializeEx` on this same thread.
         unsafe {
             CoUninitialize();
         }

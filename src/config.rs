@@ -184,6 +184,8 @@ pub struct Settings {
     #[serde(default)]
     pub downscale_4k_on_import: bool,
     #[serde(default)]
+    pub web_keyboard_input: bool,
+    #[serde(default)]
     pub app_rules: Vec<AppRule>,
     #[serde(default)]
     pub playlist: PlaylistConfig,
@@ -209,6 +211,7 @@ impl Default for Settings {
             language: default_language(),
             smart_audio_mute: true,
             downscale_4k_on_import: false,
+            web_keyboard_input: false,
             app_rules: Vec::new(),
             playlist: PlaylistConfig::default(),
             schedule: DayNightConfig::default(),
@@ -504,6 +507,8 @@ pub fn set_windows_startup(enable: bool) -> Result<(), String> {
             .collect();
     let val_name: Vec<u16> = "Rust-WPP\0".encode_utf16().collect();
 
+    // SAFETY: All wide strings are NUL-terminated UTF-16 buffers outliving the Win32 registry calls,
+    // and every opened HKEY is closed via RegCloseKey before returning.
     unsafe {
         let mut hkey = HKEY::default();
         let res = RegOpenKeyExW(
@@ -572,5 +577,21 @@ pub fn set_windows_startup(enable: bool) -> Result<(), String> {
 pub fn sync_startup_registry_if_enabled(cfg: &AppConfig) {
     if cfg.settings.run_startup {
         let _ = set_windows_startup(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+
+    #[test]
+    fn web_keyboard_input_defaults_to_disabled_for_privacy() {
+        let defaults = Settings::default();
+        assert!(!defaults.web_keyboard_input);
+
+        let parsed: Settings =
+            serde_json::from_str(&serde_json::to_string(&defaults).expect("serialize"))
+                .expect("deserialize");
+        assert!(!parsed.web_keyboard_input);
     }
 }

@@ -32,6 +32,8 @@ pub struct WorkerLaunchConfig {
     pub volume: u32,
     pub paused: bool,
     pub smart_muted: bool,
+    #[serde(default)]
+    pub web_keyboard_input: bool,
     pub ready_event: Option<String>,
 }
 
@@ -45,6 +47,8 @@ pub enum WorkerControlMsg {
         smart_muted: bool,
         fps_limit: u32,
         fit: FitMode,
+        #[serde(default)]
+        web_keyboard_input: bool,
     },
     Stop,
 }
@@ -78,6 +82,7 @@ pub fn run_isolated_worker() {
         speed: cfg.speed,
         fps_limit: cfg.fps_limit,
         fit: cfg.fit.clone(),
+        web_keyboard_input: cfg.web_keyboard_input,
     }));
     let video_state = Arc::new(Mutex::new(VideoState {
         paused: cfg.paused,
@@ -116,12 +121,14 @@ pub fn run_isolated_worker() {
                         smart_muted,
                         fps_limit,
                         fit,
+                        web_keyboard_input,
                     } => {
                         if let Ok(mut c) = ctrl_r.lock() {
                             c.paused = paused;
                             c.speed = speed;
                             c.fps_limit = fps_limit;
                             c.fit = fit.clone();
+                            c.web_keyboard_input = web_keyboard_input;
                         }
                         if let Ok(mut v) = vid_r.lock() {
                             v.paused = paused;
@@ -220,7 +227,7 @@ fn run_video_loop(
     updates: Arc<Mutex<VideoState>>,
     ready_event: Option<String>,
 ) -> Result<(), String> {
-    let init = updates.lock().unwrap().clone();
+    let init = updates.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let eff_vol = if init.smart_muted { 0 } else { init.volume };
     let player = MpvPlayer::start(
         host.hwnd,
@@ -267,7 +274,7 @@ fn run_video_loop(
         }
 
         let pending = {
-            let mut u = updates.lock().unwrap();
+            let mut u = updates.lock().unwrap_or_else(|e| e.into_inner());
             if u.dirty {
                 u.dirty = false;
                 Some(u.clone())
@@ -286,6 +293,7 @@ fn run_video_loop(
             was_paused = u.paused;
         }
 
+        // SAFETY: Passing `None` handle list waits solely for Win32 queue input or the 160ms timeout.
         unsafe {
             MsgWaitForMultipleObjectsEx(None, 160, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         }

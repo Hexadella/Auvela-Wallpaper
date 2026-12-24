@@ -9,6 +9,8 @@ use windows::Win32::System::Com::{
 
 /// Returns true if another application (excluding Rust-WPP and its workers) is actively playing audio.
 pub fn is_other_app_playing_audio(ignore_pids: &[u32]) -> bool {
+    // SAFETY: Initializes MTA COM on this thread, queries read-only WASAPI audio session
+    // interfaces, and balances CoUninitialize when CoInitializeEx succeeded.
     unsafe {
         let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
         let active = check_active_sessions(ignore_pids).unwrap_or(false);

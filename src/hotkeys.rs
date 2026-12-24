@@ -33,11 +33,13 @@ impl HotkeyManager {
             return;
         }
         if let Some((mods, vk)) = parse_hotkey_combo(&cfg.pause_combo) {
+            // SAFETY: Thread-level Win32 hotkey registration (NULL HWND) cleaned up in Drop.
             if unsafe { RegisterHotKey(HWND::default(), HOTKEY_PAUSE_ID, mods, vk).is_ok() } {
                 self.registered.push(HOTKEY_PAUSE_ID);
             }
         }
         if let Some((mods, vk)) = parse_hotkey_combo(&cfg.next_combo) {
+            // SAFETY: Thread-level Win32 hotkey registration (NULL HWND) cleaned up in Drop.
             if unsafe { RegisterHotKey(HWND::default(), HOTKEY_NEXT_ID, mods, vk).is_ok() } {
                 self.registered.push(HOTKEY_NEXT_ID);
             }
@@ -46,6 +48,7 @@ impl HotkeyManager {
 
     fn unregister_all(&mut self) {
         for id in self.registered.drain(..) {
+            // SAFETY: Unregisters hotkey IDs previously registered on this thread.
             unsafe {
                 let _ = UnregisterHotKey(HWND::default(), id);
             }

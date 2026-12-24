@@ -36,6 +36,7 @@ pub struct RenderControl {
     pub speed: f32,
     pub fps_limit: u32,
     pub fit: FitMode,
+    pub web_keyboard_input: bool,
 }
 
 fn dx12_instance() -> wgpu::Instance {
@@ -52,6 +53,8 @@ fn create_surface_for_hwnd(
     let raw_val = NonZeroIsize::new(hwnd.0 as isize).ok_or("Invalid HWND")?;
     let raw_window_handle = RawWindowHandle::Win32(Win32WindowHandle::new(raw_val));
     let raw_display_handle = RawDisplayHandle::Windows(WindowsDisplayHandle::new());
+    // SAFETY: `hwnd` is a valid non-null Win32 window handle owned by `EmbeddedHost`, which
+    // outlives the wgpu `Surface` created inside the same isolated worker loop.
     unsafe {
         instance
             .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
@@ -242,7 +245,7 @@ pub fn run_shader_loop(
             last_z_check = Instant::now();
         }
 
-        let ctrl = control.lock().unwrap().clone();
+        let ctrl = control.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if ctrl.paused && rendered_once {
             if !was_paused {
                 was_paused = true;
@@ -463,7 +466,7 @@ pub fn run_image_loop(
         ..Default::default()
     });
 
-    let init_fit = control.lock().unwrap().fit.clone();
+    let init_fit = control.lock().unwrap_or_else(|e| e.into_inner()).fit.clone();
     let init_u = ImageUniforms {
         scale: compute_fit_scale(
             &init_fit,
@@ -580,7 +583,7 @@ pub fn run_image_loop(
             last_z_check = Instant::now();
         }
 
-        let cur_fit = control.lock().unwrap().fit.clone();
+        let cur_fit = control.lock().unwrap_or_else(|e| e.into_inner()).fit.clone();
         if last_fit.as_ref() != Some(&cur_fit) {
             let u = ImageUniforms {
                 scale: compute_fit_scale(

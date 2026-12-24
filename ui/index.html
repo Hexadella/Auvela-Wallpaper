@@ -863,6 +863,7 @@
         fps_limit: 'Shader frame rate limit', fps_desc: 'Caps WGSL GPU shader FPS to save power.',
         smart_mute: 'Smart Audio Mute (WASAPI)', smart_mute_desc: 'Automatically mutes wallpaper video when another app plays audio (YouTube, Spotify, games).',
         downscale_4k: 'Downscale 4K videos to 1080p on import', downscale_4k_desc: 'Uses FFmpeg on import to cut 4K video RAM from ~90 MB down to ~25 MB on 1080p screens.',
+        web_kb_input: 'Forward keyboard input to HTML wallpapers', web_kb_desc: 'Disabled by default for privacy. Enable only if an interactive HTML wallpaper needs desktop key shortcuts (e.g. pressing S).',
         sec_rules: 'Per-App Rules', rules_desc: 'Override behavior when a specific executable is active in foreground.',
         rule_add: 'Add rule', rule_stop: 'Stop & free RAM (~5 MB)', rule_pause: 'Pause', rule_keep: 'Keep playing', rule_remove: 'Remove',
         sec_hotkeys: 'Global Hotkeys', hk_enable: 'Enable global keyboard shortcuts', hk_desc: 'Control wallpapers from anywhere in Windows.',
@@ -932,6 +933,7 @@
         fps_limit: 'Batas frame rate shader', fps_desc: 'Membatasi FPS shader GPU WGSL untuk hemat daya.',
         smart_mute: 'Mute Audio Pintar (WASAPI)', smart_mute_desc: 'Otomatis mute audio wallpaper saat aplikasi lain memutar suara (YouTube, Spotify, game).',
         downscale_4k: 'Konversi video 4K ke 1080p saat impor', downscale_4k_desc: 'Memakai FFmpeg saat impor untuk memangkas RAM video 4K dari ~90 MB jadi ~25 MB.',
+        web_kb_input: 'Teruskan tombol keyboard ke wallpaper HTML', web_kb_desc: 'Mati secara bawaan demi privasi. Aktifkan hanya jika wallpaper HTML interaktif butuh pintasan tombol di desktop (misal tombol S).',
         sec_rules: 'Aturan Per-Aplikasi (Per-App Rules)', rules_desc: 'Atur aksi khusus saat aplikasi tertentu aktif di layar depan.',
         rule_add: 'Tambah aturan', rule_stop: 'Stop & lepas RAM (~5 MB)', rule_pause: 'Jeda', rule_keep: 'Tetap putar', rule_remove: 'Hapus',
         sec_hotkeys: 'Pintasan Keyboard Global', hk_enable: 'Aktifkan Global Hotkey', hk_desc: 'Kontrol wallpaper dari mana saja di Windows.',
@@ -1001,6 +1003,7 @@
         fps_limit: '着色器帧率上限', fps_desc: '限制 WGSL GPU 着色器帧率以降低功耗。',
         smart_mute: '智能音频静音 (WASAPI)', smart_mute_desc: '当其他应用（如浏览器、音乐、游戏）播放声音时自动静音壁纸音频。',
         downscale_4k: '导入时将 4K 视频转为 1080p', downscale_4k_desc: '导入时调用 FFmpeg 降采样，在 1080p 屏幕上将内存从 ~90 MB 降至 ~25 MB。',
+        web_kb_input: '向 HTML 壁纸转发键盘输入', web_kb_desc: '出于隐私默认关闭。仅在交互式 HTML 壁纸需要桌面快捷键（如按 S 键）时开启。',
         sec_rules: '按应用规则 (Per-App Rules)', rules_desc: '指定前台程序运行时的专属动作。',
         rule_add: '添加规则', rule_stop: '停止并释放全部内存 (~5 MB)', rule_pause: '暂停', rule_keep: '保持运行', rule_remove: '删除',
         sec_hotkeys: '全局快捷键', hk_enable: '启用全局快捷键', hk_desc: '在 Windows 任意界面快速控制壁纸。',
@@ -1070,6 +1073,7 @@
         fps_limit: 'Shader kare hızı sınırı', fps_desc: 'WGSL GPU shader FPS değerini sınırlar.',
         smart_mute: 'Akıllı Ses Kısma (WASAPI)', smart_mute_desc: 'Başka bir uygulama (YouTube, Spotify, oyun) ses çalarken duvar kağıdı sesini otomatik kapatır.',
         downscale_4k: 'İçe aktarırken 4K videoları 1080p yap', downscale_4k_desc: 'FFmpeg ile 1080p ekranlarda 4K video RAM kullanımını ~90 MB yerine ~25 MB seviyesine düşürür.',
+        web_kb_input: 'HTML duvar kağıtlarına klavye girişini ilet', web_kb_desc: 'Gizlilik için varsayılan olarak kapalıdır. Yalnızca etkileşimli HTML duvar kağıtları kısayol (örn. S tuşu) gerektiriyorsa açın.',
         sec_rules: 'Uygulama Kuralları (Per-App Rules)', rules_desc: 'Belirli bir uygulama ön plandayken özel davranış uygular.',
         rule_add: 'Kural ekle', rule_stop: 'Durdur & RAM boşalt (~5 MB)', rule_pause: 'Duraklat', rule_keep: 'Oynatmaya devam', rule_remove: 'Kaldır',
         sec_hotkeys: 'Genel Kısayollar', hk_enable: 'Genel klavye kısayollarını aç', hk_desc: 'Windows içinde her yerden kontrol edin.',
@@ -1938,6 +1942,7 @@
             </div>
             ${row('smart_audio_mute', t('smart_mute'), t('smart_mute_desc'))}
             ${row('downscale_4k_on_import', t('downscale_4k'), t('downscale_4k_desc'))}
+            ${row('web_keyboard_input', t('web_kb_input'), t('web_kb_desc'))}
           </section>
 
           <section class="settings-section" aria-label="Per-App Rules">

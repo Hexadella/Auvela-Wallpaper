@@ -67,16 +67,20 @@ pub struct DesktopTarget {
     pub insert_after: Option<HWND>,
 }
 
+// SAFETY: `DesktopTarget` stores immutable Win32 HWND values copied by value across threads.
 unsafe impl Send for DesktopTarget {}
+// SAFETY: `DesktopTarget` holds read-only HWND identifiers without interior mutability.
 unsafe impl Sync for DesktopTarget {}
 
 pub fn enable_dpi_awareness() {
+    // SAFETY: Process-wide Win32 DPI awareness configuration safe to call at startup.
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
 }
 
 pub fn trim_process_memory() {
+    // SAFETY: Operates solely on the current process handle and process heap.
     unsafe {
         if let Ok(heap) = GetProcessHeap() {
             let _ = HeapCompact(heap, HEAP_FLAGS(0));
@@ -89,6 +93,7 @@ pub fn trim_process_memory() {
 
 /// Lowers steady-state wallpaper worker thread priority so games and foreground apps always win CPU.
 pub fn lower_thread_priority() {
+    // SAFETY: Operates on the current thread pseudo-handle.
     unsafe {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     }
@@ -106,6 +111,7 @@ pub fn trim_webview_children_working_sets() {
     };
 
     trim_process_memory();
+    // SAFETY: ToolHelp snapshot and opened process handles are checked valid and closed via CloseHandle.
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
             return;
@@ -159,6 +165,7 @@ pub fn trim_webview_children_working_sets() {
 
 /// Pumps pending Win32 messages on the calling thread so cross-process parented HWNDs never deadlock Explorer.
 pub fn pump_thread_messages() {
+    // SAFETY: Pumps the calling thread's own Win32 message queue using a stack MSG struct.
     unsafe {
         let mut msg = MSG::default();
         while PeekMessageW(&mut msg, HWND::default(), 0, 0, PM_REMOVE).as_bool() {
@@ -171,6 +178,7 @@ pub fn pump_thread_messages() {
 /// Pumps Win32 messages on the main supervisor thread while collecting thread-level WM_HOTKEY IDs.
 pub fn pump_thread_messages_with_hotkeys() -> Vec<i32> {
     let mut fired = Vec::new();
+    // SAFETY: Pumps the calling thread's own Win32 message queue using a stack MSG struct.
     unsafe {
         let mut msg = MSG::default();
         while PeekMessageW(&mut msg, HWND::default(), 0, 0, PM_REMOVE).as_bool() {
@@ -190,6 +198,7 @@ pub fn signal_named_event(name: &str) {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
     let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `wide` is NUL-terminated UTF-16; any opened handle is closed via CloseHandle.
     unsafe {
         if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(wide.as_ptr())) {
             let _ = SetEvent(ev);
@@ -200,6 +209,7 @@ pub fn signal_named_event(name: &str) {
 
 /// Returns the current Progman HWND raw value (0 if Explorer shell is not ready yet).
 pub fn current_progman_hwnd() -> isize {
+    // SAFETY: Read-only Win32 window lookup by static class name.
     unsafe {
         FindWindowW(w!("Progman"), PCWSTR::null())
             .map(|h| h.0 as isize)
@@ -216,6 +226,7 @@ pub fn is_desktop_shell_ready() -> bool {
 pub fn wait_with_message_pump(max_ms: u32) {
     pump_thread_messages();
     if max_ms > 0 {
+        // SAFETY: Passing `None` handle list waits solely on thread queue input or timeout.
         unsafe {
             MsgWaitForMultipleObjectsEx(None, max_ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         }
@@ -225,6 +236,7 @@ pub fn wait_with_message_pump(max_ms: u32) {
 
 /// Detects the preferred GPU adapter via lightweight DXGI without initializing wgpu or D3D12/Vulkan.
 pub fn detect_dxgi_adapter(igpu_first: bool) -> (String, Option<String>) {
+    // SAFETY: Read-only DXGI adapter enumeration using COM smart wrappers.
     unsafe {
         let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else {
             return ("Default GPU".into(), None);
@@ -276,6 +288,7 @@ pub fn detect_dxgi_adapter(igpu_first: bool) -> (String, Option<String>) {
 }
 
 pub fn virtual_desktop_rect() -> (i32, i32, i32, i32) {
+    // SAFETY: Read-only Win32 system metric queries.
     unsafe {
         (
             GetSystemMetrics(SM_XVIRTUALSCREEN),
@@ -322,6 +335,7 @@ pub fn enumerate_monitors() -> Vec<MonitorInfo> {
         BOOL(1)
     }
 
+    // SAFETY: `results` lives on this stack frame for the entire synchronous EnumDisplayMonitors call.
     unsafe {
         let _ = EnumDisplayMonitors(
             HDC::default(),
@@ -345,6 +359,7 @@ pub fn enumerate_monitors() -> Vec<MonitorInfo> {
 
 /// Probes Progman/WorkerW at runtime, handling both Windows 11 24H2+ RaisedDesktop and classic Win10.
 pub fn find_desktop_target() -> Result<DesktopTarget, String> {
+    // SAFETY: Queries Explorer Progman/WorkerW window hierarchy using Win32 APIs with valid pointers.
     unsafe {
         let progman = FindWindowW(w!("Progman"), PCWSTR::null())
             .map_err(|_| "Progman window not found".to_string())?;
@@ -430,6 +445,7 @@ fn find_classic_sibling_workerw() -> HWND {
         BOOL(1)
     }
 
+    // SAFETY: `found` lives on this stack frame for the synchronous EnumWindows callback.
     unsafe {
         let _ = EnumWindows(Some(enum_proc), LPARAM(&mut found as *mut HWND as isize));
     }
@@ -438,6 +454,7 @@ fn find_classic_sibling_workerw() -> HWND {
 
 fn map_screen_to_parent(parent: HWND, x: i32, y: i32, w: i32, h: i32) -> (i32, i32, i32, i32) {
     let mut pts = [POINT { x, y }, POINT { x: x + w, y: y + h }];
+    // SAFETY: `pts` is a valid 2-element POINT array for MapWindowPoints.
     unsafe {
         let _ = MapWindowPoints(HWND::default(), parent, &mut pts);
     }
@@ -489,6 +506,8 @@ impl EmbeddedHost {
             .encode_utf16()
             .collect();
 
+        // SAFETY: Registers a unique window class and creates/reparents an owned Win32 HWND;
+        // cleaned up on failure or in `EmbeddedHost::drop`.
         unsafe {
             let hinstance = GetModuleHandleW(PCWSTR::null()).map_err(|e| e.to_string())?;
             let wc = WNDCLASSW {
@@ -584,6 +603,7 @@ impl EmbeddedHost {
         } else {
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW
         };
+        // SAFETY: `self.hwnd` is a live window owned by `EmbeddedHost`.
         unsafe {
             let _ = SetWindowPos(
                 self.hwnd,
@@ -602,6 +622,7 @@ impl EmbeddedHost {
         let Some(defview) = self.target.insert_after else {
             return;
         };
+        // SAFETY: `self.hwnd` is owned by `EmbeddedHost` and `defview` is an existing sibling HWND.
         unsafe {
             let prev = GetWindow(self.hwnd, GW_HWNDPREV).unwrap_or_default();
             if prev.0.is_null() {
@@ -621,6 +642,7 @@ impl EmbeddedHost {
 
 impl Drop for EmbeddedHost {
     fn drop(&mut self) {
+        // SAFETY: Destroys the owned HWND and unregisters its unique class at most once.
         unsafe {
             if !self.hwnd.0.is_null() {
                 let _ = PostMessageW(self.hwnd, WM_DESTROY, WPARAM(0), LPARAM(0));
@@ -636,6 +658,7 @@ impl Drop for EmbeddedHost {
 
 /// Non-destructive desktop repaint after stopping wallpapers so no stale frame lingers.
 pub fn refresh_windows_desktop() {
+    // SAFETY: Invalidates and redraws the Explorer Progman window when present.
     unsafe {
         if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
             let _ = InvalidateRect(progman, None, true);

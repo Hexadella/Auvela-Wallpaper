@@ -136,7 +136,7 @@ Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\libmpv-2.dll"; DestDir: "{ap
 Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\shaders\*"; DestDir: "{app}\shaders"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\design\*"; DestDir: "{app}\design"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\design\assets\*"; DestDir: "{app}\design\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\design\assets\rust-wpp.ico"

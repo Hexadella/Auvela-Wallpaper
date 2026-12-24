@@ -42,7 +42,9 @@ struct MpvApi {
     terminate_destroy: FnTerminateDestroy,
 }
 
+// SAFETY: `MpvApi` holds read-only C function pointers from a process-lifetime DLL handle.
 unsafe impl Send for MpvApi {}
+// SAFETY: All `libmpv` client API entry points are safe to invoke concurrently across handles.
 unsafe impl Sync for MpvApi {}
 
 static MPV_API: OnceLock<Option<MpvApi>> = OnceLock::new();
@@ -120,6 +122,7 @@ pub struct MpvPlayer {
     handle: *mut c_void,
 }
 
+// SAFETY: Each `MpvPlayer` owns a unique `mpv_handle` used exclusively by one worker thread.
 unsafe impl Send for MpvPlayer {}
 
 const BACKEND_PROFILES: &[(&str, &[(&str, &str)])] = &[
@@ -216,6 +219,9 @@ impl MpvPlayer {
         preferred_adapter: Option<&str>,
         backend_opts: &[(&str, &str)],
     ) -> Result<Self, String> {
+        let k_wid = CString::new("wid").map_err(|e| e.to_string())?;
+        // SAFETY: `api` holds validated `libmpv-2.dll` v2 symbols; handle is checked non-null and
+        // destroyed on every error path or in `Drop`.
         unsafe {
             let handle = (api.create)();
             if handle.is_null() {
@@ -223,7 +229,6 @@ impl MpvPlayer {
             }
 
             let mut wid: i64 = hwnd.0 as isize as i64;
-            let k_wid = CString::new("wid").unwrap();
             (api.set_option)(
                 handle,
                 k_wid.as_ptr(),
@@ -274,14 +279,16 @@ impl MpvPlayer {
                 ("msg-level", "all=no"),
             ];
             for (k, v) in common_opts {
-                let ck = CString::new(k).unwrap();
-                let cv = CString::new(v).unwrap();
-                let _ = (api.set_option_string)(handle, ck.as_ptr(), cv.as_ptr());
+                if let (Ok(ck), Ok(cv)) = (CString::new(k), CString::new(v)) {
+                    let _ = (api.set_option_string)(handle, ck.as_ptr(), cv.as_ptr());
+                }
             }
 
             for &(k, v) in backend_opts {
-                let ck = CString::new(k).unwrap();
-                let cv = CString::new(v).unwrap();
+                let (Ok(ck), Ok(cv)) = (CString::new(k), CString::new(v)) else {
+                    (api.terminate_destroy)(handle);
+                    return Err("invalid mpv option string".into());
+                };
                 let rc = (api.set_option_string)(handle, ck.as_ptr(), cv.as_ptr());
                 if rc < 0 {
                     let msg = mpv_err_str(api, rc);
@@ -291,8 +298,7 @@ impl MpvPlayer {
             }
 
             if let Some(adapter) = preferred_adapter {
-                if let Ok(cv) = CString::new(adapter) {
-                    let ck = CString::new("d3d11-adapter").unwrap();
+                if let (Ok(ck), Ok(cv)) = (CString::new("d3d11-adapter"), CString::new(adapter)) {
                     let _ = (api.set_option_string)(handle, ck.as_ptr(), cv.as_ptr());
                 }
             }
@@ -315,10 +321,11 @@ impl MpvPlayer {
     }
 
     pub fn load_file(&self, path: &str) -> Result<(), String> {
-        let c_cmd = CString::new("loadfile").unwrap();
+        let c_cmd = CString::new("loadfile").map_err(|e| e.to_string())?;
         let c_path = CString::new(path).map_err(|e| e.to_string())?;
-        let c_mode = CString::new("replace").unwrap();
+        let c_mode = CString::new("replace").map_err(|e| e.to_string())?;
         let args = [c_cmd.as_ptr(), c_path.as_ptr(), c_mode.as_ptr(), ptr::null()];
+        // SAFETY: `self.handle` is a live initialized mpv_handle and `args` is NUL-terminated.
         let rc = unsafe { (self.api.command)(self.handle, args.as_ptr()) };
         if rc < 0 {
             return Err(format!("loadfile failed: {}", mpv_err_str(self.api, rc)));
@@ -327,6 +334,7 @@ impl MpvPlayer {
     }
 
     pub fn drain_events(&self) {
+        // SAFETY: `self.handle` is a live initialized mpv_handle; `ev` is checked non-null before deref.
         unsafe {
             loop {
                 let ev = (self.api.wait_event)(self.handle, 0.0);
@@ -371,6 +379,7 @@ impl MpvPlayer {
 
     fn set_prop(&self, key: &str, val: &str) {
         if let (Ok(ck), Ok(cv)) = (CString::new(key), CString::new(val)) {
+            // SAFETY: `self.handle` is live and `ck`/`cv` are valid NUL-terminated C strings.
             unsafe {
                 (self.api.set_property_string)(self.handle, ck.as_ptr(), cv.as_ptr());
             }
@@ -379,6 +388,7 @@ impl MpvPlayer {
 }
 
 fn mpv_err_str(api: &MpvApi, code: c_int) -> String {
+    // SAFETY: `mpv_error_string` returns either null or a static NUL-terminated UTF-8 string.
     unsafe {
         let p = (api.error_string)(code);
         if p.is_null() {
@@ -392,6 +402,7 @@ fn mpv_err_str(api: &MpvApi, code: c_int) -> String {
 impl Drop for MpvPlayer {
     fn drop(&mut self) {
         if !self.handle.is_null() {
+            // SAFETY: `self.handle` is owned exclusively by `MpvPlayer` and destroyed once.
             unsafe {
                 (self.api.terminate_destroy)(self.handle);
             }

@@ -124,5 +124,6 @@ pub fn advance_next_wallpaper(cfg: &mut AppConfig, monitors: &[MonitorInfo]) -> 
 }
 
 fn local_hour() -> u8 {
+    // SAFETY: `GetLocalTime` is a pure read-only Win32 system clock call returning SYSTEMTIME by value.
     unsafe { GetLocalTime().wHour as u8 }
 }

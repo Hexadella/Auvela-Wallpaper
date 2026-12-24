@@ -29,6 +29,7 @@ struct WinHttpHandle(*mut c_void);
 impl Drop for WinHttpHandle {
     fn drop(&mut self) {
         if !self.0.is_null() {
+            // SAFETY: Handle is non-null, owned exclusively by `WinHttpHandle`, and closed once.
             unsafe {
                 let _ = WinHttpCloseHandle(self.0);
             }

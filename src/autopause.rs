@@ -87,6 +87,7 @@ pub fn evaluate_auto_pause(settings: &Settings) -> PauseSnapshot {
 }
 
 fn foreground_exe_name() -> Option<String> {
+    // SAFETY: Read-only Win32 window/process query; `hproc` is closed via CloseHandle before returning.
     unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() || !IsWindowVisible(fg).as_bool() || IsIconic(fg).as_bool() {
@@ -120,6 +121,7 @@ fn foreground_exe_name() -> Option<String> {
 }
 
 fn is_on_battery() -> bool {
+    // SAFETY: `status` is a valid stack-allocated SYSTEM_POWER_STATUS buffer.
     unsafe {
         let mut status = SYSTEM_POWER_STATUS::default();
         if GetSystemPowerStatus(&mut status).is_ok() {
@@ -130,6 +132,7 @@ fn is_on_battery() -> bool {
 }
 
 fn is_workstation_locked() -> bool {
+    // SAFETY: Opened desktop handle is closed immediately via CloseDesktop on success.
     unsafe {
         // OpenInputDesktop fails while the Winlogon lock screen or UAC secure desktop is active.
         match OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_ACCESS_FLAGS(0x0001)) {
@@ -143,6 +146,7 @@ fn is_workstation_locked() -> bool {
 }
 
 fn check_foreground_occlusion(check_fullscreen: bool, check_maximized: bool) -> Option<String> {
+    // SAFETY: Read-only Win32 window/monitor geometry queries with valid stack buffers.
     unsafe {
         let fg: HWND = GetForegroundWindow();
         if fg.0.is_null() || !IsWindowVisible(fg).as_bool() || IsIconic(fg).as_bool() {
