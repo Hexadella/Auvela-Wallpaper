@@ -37,7 +37,8 @@ use wry::{
 const LOGO_PNG: &[u8] = include_bytes!("../design/assets/logo.png");
 static NEXT_UI_CLASS_ID: AtomicUsize = AtomicUsize::new(1);
 
-// Compact WebView2 flags (<600 chars) minimizing RAM and disabling SSD shader/disk cache wear.
+// Compact WebView2 flags (<600 chars) minimizing RAM and disabling SSD shader/disk cache wear,
+// without artificial GPU tile caps that trigger black tiles/double-renders when maximized on iGPUs.
 const UI_BROWSER_ARGS: &str = "\
 --disable-features=msWebOOUI,msPdfOOUI,Translate,OptimizationHints,MediaRouter,BackForwardCache,Prerender2,LensOverlay,msEdgeSidebarV2,msEdgeMiniMenu \
 --no-first-run \
@@ -48,9 +49,7 @@ const UI_BROWSER_ARGS: &str = "\
 --disable-logging \
 --disable-gpu-shader-disk-cache \
 --renderer-process-limit=1 \
---num-raster-threads=1 \
---js-flags=--max-old-space-size=32 \
---force-gpu-mem-available-mb=32 \
+--js-flags=--max-old-space-size=64 \
 --disk-cache-size=1 \
 --media-cache-size=1";
 

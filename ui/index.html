@@ -80,13 +80,16 @@
     }
 
     .ambient-layer {
-      position: fixed;
-      inset: 0;
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 540px;
       pointer-events: none;
       z-index: 0;
       background:
-        radial-gradient(ellipse 75% 55% at 22% 8%, var(--ambient-a), transparent 65%),
-        radial-gradient(ellipse 65% 50% at 84% 18%, var(--ambient-b), transparent 68%);
+        radial-gradient(ellipse 75% 75% at 22% 14%, var(--ambient-a), transparent 68%),
+        radial-gradient(ellipse 65% 70% at 84% 28%, var(--ambient-b), transparent 72%);
       transition: background 900ms ease;
     }
 
