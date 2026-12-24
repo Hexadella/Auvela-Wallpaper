@@ -1298,6 +1298,180 @@ fn resolve_safe_project_file(project_dir: &Path, rel_file: &str) -> Result<PathB
     Ok(canon_target)
 }
 
+fn system32_tar_path() -> PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    root.join("System32").join("tar.exe")
+}
+
+/// Inspects a ZIP archive's Central Directory before extraction to block Zip Bombs,
+/// Zip Slip path traversal, and UNIX symlink entries without extra crate dependencies.
+fn validate_zip_archive(zip_path: &Path) -> Result<(), String> {
+    use std::io::{Seek, SeekFrom};
+    use std::path::Component;
+
+    let mut file = fs::File::open(zip_path).map_err(|e| format!("Gagal membuka .zip: {}", e))?;
+    let file_len = file
+        .metadata()
+        .map_err(|e| format!("Gagal membaca metadata .zip: {}", e))?
+        .len();
+    if file_len < 22 {
+        return Err("Arsip .zip tidak valid atau terlalu pendek.".into());
+    }
+
+    let tail_len = file_len.min(65_557) as usize;
+    let tail_start = file_len - tail_len as u64;
+    file.seek(SeekFrom::Start(tail_start))
+        .map_err(|e| e.to_string())?;
+    let mut tail = vec![0u8; tail_len];
+    file.read_exact(&mut tail).map_err(|e| e.to_string())?;
+
+    let mut eocd_rel: Option<usize> = None;
+    for i in (0..=tail_len.saturating_sub(22)).rev() {
+        if tail[i..i + 4] == [0x50, 0x4B, 0x05, 0x06] {
+            let comment_len = u16::from_le_bytes([tail[i + 20], tail[i + 21]]) as usize;
+            if i + 22 + comment_len == tail_len {
+                eocd_rel = Some(i);
+                break;
+            }
+        }
+    }
+    let eocd_idx = eocd_rel.ok_or_else(|| "Header Central Directory .zip tidak ditemukan.".to_string())?;
+    let eocd = &tail[eocd_idx..eocd_idx + 22];
+    let eocd_abs = tail_start + eocd_idx as u64;
+
+    let total_entries = u16::from_le_bytes([eocd[10], eocd[11]]);
+    let cd_size = u64::from(u32::from_le_bytes([eocd[12], eocd[13], eocd[14], eocd[15]]));
+    let cd_offset = u64::from(u32::from_le_bytes([eocd[16], eocd[17], eocd[18], eocd[19]]));
+
+    if total_entries == 0 || total_entries == u16::MAX || cd_size == u64::from(u32::MAX) || cd_offset == u64::from(u32::MAX) {
+        return Err("Arsip .zip kosong atau memakai ekstensi ZIP64 yang tidak didukung.".into());
+    }
+    if usize::from(total_entries) > MAX_COPY_FILES {
+        return Err("Jumlah file di dalam arsip .zip melebihi batas aman 4096 file.".into());
+    }
+    if cd_size > 16 * 1024 * 1024
+        || cd_offset.checked_add(cd_size).map(|end| end > eocd_abs).unwrap_or(true)
+    {
+        return Err("Struktur Central Directory .zip rusak atau melebihi batas.".into());
+    }
+
+    file.seek(SeekFrom::Start(cd_offset))
+        .map_err(|e| e.to_string())?;
+    let mut cd = vec![0u8; cd_size as usize];
+    file.read_exact(&mut cd).map_err(|e| e.to_string())?;
+
+    let mut pos = 0usize;
+    let mut total_uncompressed = 0u64;
+    for _ in 0..total_entries {
+        if pos + 46 > cd.len() || cd[pos..pos + 4] != [0x50, 0x4B, 0x01, 0x02] {
+            return Err("Entry Central Directory .zip rusak.".into());
+        }
+        let version_made_by = u16::from_le_bytes([cd[pos + 4], cd[pos + 5]]);
+        let comp_size = u64::from(u32::from_le_bytes([
+            cd[pos + 20],
+            cd[pos + 21],
+            cd[pos + 22],
+            cd[pos + 23],
+        ]));
+        let uncomp_size = u64::from(u32::from_le_bytes([
+            cd[pos + 24],
+            cd[pos + 25],
+            cd[pos + 26],
+            cd[pos + 27],
+        ]));
+        let name_len = usize::from(u16::from_le_bytes([cd[pos + 28], cd[pos + 29]]));
+        let extra_len = usize::from(u16::from_le_bytes([cd[pos + 30], cd[pos + 31]]));
+        let comment_len = usize::from(u16::from_le_bytes([cd[pos + 32], cd[pos + 33]]));
+        let ext_attr = u32::from_le_bytes([
+            cd[pos + 38],
+            cd[pos + 39],
+            cd[pos + 40],
+            cd[pos + 41],
+        ]);
+
+        if comp_size == u64::from(u32::MAX) || uncomp_size == u64::from(u32::MAX) {
+            return Err("Entry .zip berukuran ZIP64 tidak didukung.".into());
+        }
+        let host_os = version_made_by >> 8;
+        let unix_mode = (ext_attr >> 16) & 0o170000;
+        if host_os == 3 && unix_mode == 0o120000 {
+            return Err("Arsip .zip mengandung symlink yang tidak diizinkan.".into());
+        }
+
+        let name_end = pos
+            .checked_add(46)
+            .and_then(|v| v.checked_add(name_len))
+            .ok_or_else(|| "Offset nama entry .zip overflow.".to_string())?;
+        let next_pos = name_end
+            .checked_add(extra_len)
+            .and_then(|v| v.checked_add(comment_len))
+            .ok_or_else(|| "Offset entry .zip overflow.".to_string())?;
+        if next_pos > cd.len() {
+            return Err("Header entry .zip terpotong.".into());
+        }
+
+        let name = std::str::from_utf8(&cd[pos + 46..name_end])
+            .map_err(|_| "Nama file di dalam .zip bukan UTF-8 valid.".to_string())?;
+        if name.is_empty()
+            || name.starts_with('/')
+            || name.starts_with('\\')
+            || name.contains(':')
+            || name.contains('\0')
+        {
+            return Err("Arsip .zip mengandung path berbahaya.".into());
+        }
+        let norm = name.replace('\\', "/");
+        for comp in Path::new(&norm).components() {
+            if matches!(
+                comp,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            ) {
+                return Err("Arsip .zip mengandung path traversal (..).".into());
+            }
+        }
+
+        total_uncompressed = total_uncompressed.saturating_add(uncomp_size);
+        if total_uncompressed > MAX_COPY_BYTES {
+            return Err("Ukuran ekstraksi arsip .zip melebihi batas aman 600 MB.".into());
+        }
+        pos = next_pos;
+    }
+
+    Ok(())
+}
+
+fn verify_extracted_vault(dir: &Path) -> Result<(), String> {
+    let mut stack = vec![dir.to_path_buf()];
+    let mut files = 0usize;
+    let mut bytes = 0u64;
+    while let Some(cur) = stack.pop() {
+        let entries = fs::read_dir(&cur).map_err(|e| e.to_string())?;
+        for entry in entries.flatten() {
+            let ft = entry.file_type().map_err(|e| e.to_string())?;
+            if ft.is_symlink() {
+                return Err("Hasil ekstraksi mengandung symlink yang tidak diizinkan.".into());
+            }
+            let p = entry.path();
+            if ft.is_dir() {
+                stack.push(p);
+            } else if ft.is_file() {
+                files += 1;
+                if files > MAX_COPY_FILES {
+                    return Err("Hasil ekstraksi .zip melebihi batas 4096 file.".into());
+                }
+                let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                bytes = bytes.saturating_add(sz);
+                if bytes > MAX_COPY_BYTES {
+                    return Err("Hasil ekstraksi .zip melebihi batas aman 600 MB.".into());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn register_local_file(
     shared: &Arc<Mutex<SharedState>>,
     raw_path: &Path,
@@ -1348,8 +1522,14 @@ fn register_local_file(
         let project_dir = path.parent().unwrap_or_else(|| Path::new("."));
         path = resolve_safe_project_file(project_dir, rel_file)?;
     } else if initial_ext == "zip" {
+        validate_zip_archive(&path)?;
         fs::create_dir_all(&vault_dir).map_err(|e| e.to_string())?;
-        let ok = Command::new("tar.exe")
+        let tar_exe = system32_tar_path();
+        if !tar_exe.is_file() {
+            let _ = fs::remove_dir_all(&vault_dir);
+            return Err("Utilitas sistem tar.exe tidak ditemukan di System32.".into());
+        }
+        let ok = Command::new(&tar_exe)
             .creation_flags(CREATE_NO_WINDOW)
             .args(["-xf", &path.to_string_lossy(), "-C", &vault_dir.to_string_lossy()])
             .status()
@@ -1358,6 +1538,10 @@ fn register_local_file(
         if !ok {
             let _ = fs::remove_dir_all(&vault_dir);
             return Err("Gagal mengekstrak arsip .zip wallpaper.".into());
+        }
+        if let Err(e) = verify_extracted_vault(&vault_dir) {
+            let _ = fs::remove_dir_all(&vault_dir);
+            return Err(e);
         }
         custom_title = path
             .file_stem()
@@ -2194,5 +2378,103 @@ mod tests {
         assert!(resolve_safe_project_file(&proj_dir, "index.html\0.txt").is_err());
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    fn build_synthetic_zip(entries: &[(&str, u32, u32, u16, u32)]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut cd = Vec::new();
+        for &(name, comp_size, uncomp_size, ver_made, ext_attr) in entries {
+            let local_off = out.len() as u32;
+            let nb = name.as_bytes();
+            // Minimal local file header (30 bytes + name)
+            out.extend_from_slice(&[0x50, 0x4B, 0x03, 0x04]);
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&(nb.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(nb);
+
+            // Central directory header (46 bytes + name)
+            cd.extend_from_slice(&[0x50, 0x4B, 0x01, 0x02]);
+            cd.extend_from_slice(&ver_made.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&comp_size.to_le_bytes());
+            cd.extend_from_slice(&uncomp_size.to_le_bytes());
+            cd.extend_from_slice(&(nb.len() as u16).to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&ext_attr.to_le_bytes());
+            cd.extend_from_slice(&local_off.to_le_bytes());
+            cd.extend_from_slice(nb);
+        }
+        let cd_off = out.len() as u32;
+        let cd_size = cd.len() as u32;
+        out.extend_from_slice(&cd);
+
+        // End of Central Directory (22 bytes)
+        out.extend_from_slice(&[0x50, 0x4B, 0x05, 0x06]);
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_off.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn zip_validator_blocks_zip_bomb_traversal_and_symlinks() {
+        let dir = std::env::temp_dir().join(format!(
+            "rwpp-test-zip-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).expect("create temp zip dir");
+
+        let ok_zip = dir.join("ok.zip");
+        fs::write(&ok_zip, build_synthetic_zip(&[("index.html", 128, 256, 20, 0)])).unwrap();
+        assert!(validate_zip_archive(&ok_zip).is_ok());
+
+        let trav_zip = dir.join("trav.zip");
+        fs::write(&trav_zip, build_synthetic_zip(&[("../evil.html", 10, 10, 20, 0)])).unwrap();
+        assert!(validate_zip_archive(&trav_zip).is_err());
+
+        let abs_zip = dir.join("abs.zip");
+        fs::write(&abs_zip, build_synthetic_zip(&[(r"C:\Windows\evil.html", 10, 10, 20, 0)])).unwrap();
+        assert!(validate_zip_archive(&abs_zip).is_err());
+
+        let bomb_zip = dir.join("bomb.zip");
+        fs::write(
+            &bomb_zip,
+            build_synthetic_zip(&[("a.bin", 100, 400 * 1024 * 1024, 20, 0), ("b.bin", 100, 300 * 1024 * 1024, 20, 0)]),
+        )
+        .unwrap();
+        assert!(validate_zip_archive(&bomb_zip).is_err());
+
+        let sym_zip = dir.join("symlink.zip");
+        let unix_ver = (3u16 << 8) | 20u16;
+        let unix_symlink_attr = (0o120777u32) << 16;
+        fs::write(
+            &sym_zip,
+            build_synthetic_zip(&[("link.html", 10, 10, unix_ver, unix_symlink_attr)]),
+        )
+        .unwrap();
+        assert!(validate_zip_archive(&sym_zip).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

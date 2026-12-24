@@ -193,7 +193,33 @@ function IsFfmpegInstalled: Boolean;
 var
   ResultCode: Integer;
 begin
-  Result := Exec(ExpandConstant('{cmd}'), '/C where ffmpeg >nul 2>&1', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+  Result := Exec(
+    ExpandConstant('{sys}\where.exe'),
+    'ffmpeg',
+    ExpandConstant('{tmp}'),
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  ) and (ResultCode = 0);
+end;
+
+function VerifyMicrosoftSignature(FilePath: String): Boolean;
+var
+  PsExe, EscPath, CmdArgs: String;
+  ResultCode: Integer;
+begin
+  Result := False;
+  PsExe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if (not FileExists(PsExe)) or (not FileExists(FilePath)) then
+    Exit;
+  EscPath := FilePath;
+  StringChangeEx(EscPath, '''', '''''', True);
+  CmdArgs :=
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ' +
+    '"$s = Get-AuthenticodeSignature -LiteralPath ''' + EscPath + '''; ' +
+    'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate -and $s.SignerCertificate.Subject -like ''*CN=Microsoft Corporation*'') { exit 0 } else { exit 1 }"';
+  if Exec(PsExe, CmdArgs, ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := (ResultCode = 0);
 end;
 
 procedure StopRunningApp;
@@ -258,7 +284,7 @@ end;
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   NeedVc, NeedWv, NeedFf: Boolean;
-  VcPath, WvPath: String;
+  VcPath, WvPath, WingetPath: String;
   ResultCode: Integer;
 begin
   Result := True;
@@ -284,13 +310,29 @@ begin
           begin
             VcPath := ExpandConstant('{tmp}\vc_redist.x64.exe');
             if FileExists(VcPath) then
-              Exec(VcPath, '/install /passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, ResultCode);
+            begin
+              if VerifyMicrosoftSignature(VcPath) then
+                Exec(VcPath, '/install /passive /norestart', ExpandConstant('{tmp}'), SW_SHOW, ewWaitUntilTerminated, ResultCode)
+              else
+              begin
+                DeleteFile(VcPath);
+                RaiseException('Digital signature verification failed for vc_redist.x64.exe');
+              end;
+            end;
           end;
           if NeedWv then
           begin
             WvPath := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
             if FileExists(WvPath) then
-              Exec(WvPath, '/install', '', SW_SHOW, ewWaitUntilTerminated, ResultCode);
+            begin
+              if VerifyMicrosoftSignature(WvPath) then
+                Exec(WvPath, '/install', ExpandConstant('{tmp}'), SW_SHOW, ewWaitUntilTerminated, ResultCode)
+              else
+              begin
+                DeleteFile(WvPath);
+                RaiseException('Digital signature verification failed for MicrosoftEdgeWebview2Setup.exe');
+              end;
+            end;
           end;
           PrereqsInstalledOnce := True;
         except
@@ -304,14 +346,18 @@ begin
 
     if Result and NeedFf then
     begin
-      Exec(
-        ExpandConstant('{cmd}'),
-        '/C winget install --id Gyan.FFmpeg.Essentials --accept-source-agreements --accept-package-agreements',
-        '',
-        SW_SHOW,
-        ewWaitUntilTerminated,
-        ResultCode
-      );
+      WingetPath := ExpandConstant('{localappdata}\Microsoft\WindowsApps\winget.exe');
+      if FileExists(WingetPath) then
+      begin
+        Exec(
+          WingetPath,
+          'install --id Gyan.FFmpeg.Essentials --accept-source-agreements --accept-package-agreements',
+          ExpandConstant('{tmp}'),
+          SW_SHOW,
+          ewWaitUntilTerminated,
+          ResultCode
+        );
+      end;
       PrereqsInstalledOnce := True;
     end;
   end;
