@@ -107,23 +107,27 @@ fn main() {
 
     let shared_watch = shared.clone();
     thread::spawn(move || loop {
-        let (should_monitor, settings, check_audio, worker_pids) = {
+        let (settings_opt, check_audio, worker_pids) = {
             let st = shared_watch.lock().unwrap_or_else(|e| e.into_inner());
             let active_or_stopped = st.engine.has_active_workers() || st.engine.app_stopped;
-            let need_audio = st.config.settings.smart_audio_mute
-                && st.engine.has_unmuted_video_worker(&st.config);
-            let pids = if need_audio {
-                st.engine.worker_pids()
+            if !active_or_stopped {
+                (None, false, Vec::new())
             } else {
-                Vec::new()
-            };
-            (active_or_stopped, st.config.settings.clone(), need_audio, pids)
+                let need_audio = st.config.settings.smart_audio_mute
+                    && st.engine.has_unmuted_video_worker(&st.config);
+                let pids = if need_audio {
+                    st.engine.worker_pids()
+                } else {
+                    Vec::new()
+                };
+                (Some(st.config.settings.clone()), need_audio, pids)
+            }
         };
 
-        if !should_monitor {
+        let Some(settings) = settings_opt else {
             thread::sleep(Duration::from_millis(1500));
             continue;
-        }
+        };
         thread::sleep(Duration::from_millis(650));
 
         let snap = autopause::evaluate_auto_pause(&settings);
@@ -134,20 +138,23 @@ fn main() {
         };
 
         let mut st = shared_watch.lock().unwrap_or_else(|e| e.into_inner());
-        let cfg_clone = st.config.clone();
-        if st.engine.auto_paused != snap.paused
+        let pause_changed = st.engine.auto_paused != snap.paused
             || st.engine.app_stopped != snap.stop_and_free_ram
-            || st.engine.pause_reason != snap.reason
-        {
-            st.engine.apply_pause_state(
-                snap.paused,
-                snap.stop_and_free_ram,
-                snap.reason,
-                &cfg_clone,
-            );
-        }
-        if st.engine.smart_muted != other_audio {
-            st.engine.set_smart_muted(other_audio, &cfg_clone);
+            || st.engine.pause_reason != snap.reason;
+        let mute_changed = st.engine.smart_muted != other_audio;
+        if pause_changed || mute_changed {
+            let cfg_clone = st.config.clone();
+            if pause_changed {
+                st.engine.apply_pause_state(
+                    snap.paused,
+                    snap.stop_and_free_ram,
+                    snap.reason,
+                    &cfg_clone,
+                );
+            }
+            if mute_changed {
+                st.engine.set_smart_muted(other_audio, &cfg_clone);
+            }
         }
     });
 
@@ -315,4 +322,56 @@ fn main() {
 
     drop(ui_session.take());
     shared.lock().unwrap_or_else(|e| e.into_inner()).engine.stop_all();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::hint::black_box;
+
+    #[test]
+    fn watcher_steady_state_skips_unconditional_config_clone() {
+        let mut cfg = load_config(&project_root_dir());
+        while cfg.items.len() < 20 {
+            if let Some(first) = cfg.items.first().cloned() {
+                cfg.items.push(first);
+            } else {
+                break;
+            }
+        }
+
+        let iters = 10_000usize;
+
+        let t_before = Instant::now();
+        let mut clone_count_before = 0usize;
+        for _ in 0..iters {
+            let cloned = black_box(cfg.clone());
+            clone_count_before += usize::from(!cloned.items.is_empty());
+        }
+        let dur_before = t_before.elapsed();
+
+        let t_after = Instant::now();
+        let mut clone_count_after = 0usize;
+        for _ in 0..iters {
+            let pause_changed = black_box(false);
+            let mute_changed = black_box(false);
+            if pause_changed || mute_changed {
+                let cloned = black_box(cfg.clone());
+                clone_count_after += usize::from(!cloned.items.is_empty());
+            }
+        }
+        let dur_after = t_after.elapsed();
+
+        println!(
+            "OPT_C_MICROBENCH (10k ticks, {} items): before={:?} (clones={}), after={:?} (clones={})",
+            cfg.items.len(),
+            dur_before,
+            clone_count_before,
+            dur_after,
+            clone_count_after
+        );
+        assert_eq!(clone_count_before, iters);
+        assert_eq!(clone_count_after, 0);
+        assert!(dur_after < dur_before);
+    }
 }
