@@ -20,6 +20,151 @@ const MAX_HTTP_BODY: usize = 8 * 1024 * 1024;
 const MAX_COPY_FILES: usize = 4096;
 const MAX_COPY_BYTES: u64 = 600 * 1024 * 1024;
 
+#[link(name = "bcrypt")]
+extern "system" {
+    fn BCryptGenRandom(
+        h_algorithm: *mut std::ffi::c_void,
+        pb_buffer: *mut u8,
+        cb_buffer: u32,
+        dw_flags: u32,
+    ) -> i32;
+}
+
+#[derive(Clone)]
+struct ApiServerCtx {
+    api_port: u16,
+    preview_port: u16,
+    token: Arc<String>,
+}
+
+#[derive(Clone, Copy)]
+struct PreviewServerCtx {
+    api_port: u16,
+    preview_port: u16,
+}
+
+fn generate_session_token() -> Result<String, String> {
+    const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
+    let mut bytes = [0u8; 16];
+    // SAFETY: `bytes` is a valid 16-byte writable buffer; passing a null algorithm handle with
+    // BCRYPT_USE_SYSTEM_PREFERRED_RNG instructs Windows CNG to fill it from the OS CSPRNG.
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            bytes.as_mut_ptr(),
+            bytes.len() as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    if status != 0 {
+        return Err(format!(
+            "BCryptGenRandom failed with NTSTATUS 0x{:08X}",
+            status as u32
+        ));
+    }
+    let mut hex = String::with_capacity(32);
+    for b in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{:02x}", b);
+    }
+    Ok(hex)
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+#[derive(Default)]
+struct ParsedHeaders {
+    content_len: usize,
+    host: Option<String>,
+    origin: Option<String>,
+    sec_fetch_site: Option<String>,
+    sec_fetch_dest: Option<String>,
+    content_type: Option<String>,
+    token: Option<String>,
+}
+
+fn read_http_headers(
+    reader: &mut BufReader<TcpStream>,
+) -> Result<ParsedHeaders, (u16, &'static str)> {
+    let mut hdrs = ParsedHeaders::default();
+    let mut header_count = 0usize;
+    let mut seen_content_len = false;
+    loop {
+        header_count += 1;
+        if header_count > 128 {
+            return Err((400, "Too many headers"));
+        }
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            break;
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        let Some((k, v)) = trimmed.split_once(':') else {
+            return Err((400, "Malformed header"));
+        };
+        let key = k.trim();
+        let val = v.trim();
+        if key.eq_ignore_ascii_case("content-length") {
+            if seen_content_len {
+                return Err((400, "Duplicate Content-Length"));
+            }
+            seen_content_len = true;
+            hdrs.content_len = val.parse().map_err(|_| (400u16, "Invalid Content-Length"))?;
+        } else if key.eq_ignore_ascii_case("host") {
+            if hdrs.host.is_some() {
+                return Err((400, "Duplicate Host header"));
+            }
+            hdrs.host = Some(val.to_string());
+        } else if key.eq_ignore_ascii_case("origin") {
+            if hdrs.origin.is_some() {
+                return Err((400, "Duplicate Origin header"));
+            }
+            hdrs.origin = Some(val.to_string());
+        } else if key.eq_ignore_ascii_case("sec-fetch-site") {
+            hdrs.sec_fetch_site = Some(val.to_ascii_lowercase());
+        } else if key.eq_ignore_ascii_case("sec-fetch-dest") {
+            hdrs.sec_fetch_dest = Some(val.to_ascii_lowercase());
+        } else if key.eq_ignore_ascii_case("content-type") {
+            hdrs.content_type = Some(val.to_string());
+        } else if key.eq_ignore_ascii_case("x-rustwpp-token") {
+            if hdrs.token.is_some() {
+                return Err((400, "Duplicate token header"));
+            }
+            hdrs.token = Some(val.to_string());
+        }
+    }
+    Ok(hdrs)
+}
+
+fn is_valid_host(host: Option<&str>, expected_port: u16) -> bool {
+    let expected = format!("127.0.0.1:{}", expected_port);
+    host.map(|h| h.eq_ignore_ascii_case(&expected))
+        .unwrap_or(false)
+}
+
+fn is_json_content_type(ct: Option<&str>) -> bool {
+    ct.map(|raw| {
+        raw.split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .eq_ignore_ascii_case("application/json")
+    })
+    .unwrap_or(false)
+}
+
 pub struct SharedState {
     pub config: AppConfig,
     pub engine: WallpaperEngine,
@@ -85,21 +230,108 @@ struct ImportPathReq {
 }
 
 pub fn start_server(shared: Arc<Mutex<SharedState>>) -> Result<u16, String> {
-    let listener =
-        TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Failed binding IPC port: {}", e))?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let (api_port, _, _) = start_server_with_info(shared)?;
+    Ok(api_port)
+}
 
+fn start_server_with_info(
+    shared: Arc<Mutex<SharedState>>,
+) -> Result<(u16, u16, String), String> {
+    let token = generate_session_token()?;
+    let api_listener =
+        TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Failed binding IPC port: {}", e))?;
+    let api_port = api_listener.local_addr().map_err(|e| e.to_string())?.port();
+
+    let preview_listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Failed binding preview port: {}", e))?;
+    let preview_port = preview_listener
+        .local_addr()
+        .map_err(|e| e.to_string())?
+        .port();
+
+    let api_ctx = ApiServerCtx {
+        api_port,
+        preview_port,
+        token: Arc::new(token.clone()),
+    };
+    let preview_ctx = PreviewServerCtx {
+        api_port,
+        preview_port,
+    };
+
+    let shared_api = shared.clone();
     thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let shared_c = shared.clone();
-            thread::spawn(move || handle_client(stream, shared_c));
+        for stream in api_listener.incoming().flatten() {
+            let shared_c = shared_api.clone();
+            let ctx_c = api_ctx.clone();
+            thread::spawn(move || handle_api_client(stream, shared_c, ctx_c));
         }
     });
 
-    Ok(port)
+    thread::spawn(move || {
+        for stream in preview_listener.incoming().flatten() {
+            let shared_c = shared.clone();
+            thread::spawn(move || handle_preview_client(stream, shared_c, preview_ctx));
+        }
+    });
+
+    Ok((api_port, preview_port, token))
 }
 
-fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<SharedState>>) {
+fn handle_preview_client(
+    mut stream: TcpStream,
+    shared: Arc<Mutex<SharedState>>,
+    ctx: PreviewServerCtx,
+) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+
+    let mut reader = BufReader::new(match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    });
+
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+        return;
+    }
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
+    if parts.len() < 2 {
+        return;
+    }
+    let method = parts[0];
+    let raw_path = parts[1].split_once('?').map(|(p, _)| p).unwrap_or(parts[1]);
+
+    let hdrs = match read_http_headers(&mut reader) {
+        Ok(h) => h,
+        Err((code, msg)) => {
+            send_preview_error(&mut stream, ctx.api_port, code, msg);
+            return;
+        }
+    };
+
+    if !is_valid_host(hdrs.host.as_deref(), ctx.preview_port) {
+        send_preview_error(&mut stream, ctx.api_port, 403, "Forbidden host");
+        return;
+    }
+
+    if method != "GET" {
+        send_preview_error(&mut stream, ctx.api_port, 405, "Method not allowed");
+        return;
+    }
+
+    if let Some(tail) = raw_path.strip_prefix("/web-preview/") {
+        serve_web_preview(&mut stream, &shared, tail, ctx.api_port);
+    } else {
+        send_preview_error(&mut stream, ctx.api_port, 404, "Not found");
+    }
+}
+
+fn handle_api_client(
+    mut stream: TcpStream,
+    shared: Arc<Mutex<SharedState>>,
+    ctx: ApiServerCtx,
+) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
 
@@ -122,41 +354,84 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<SharedState>>) {
         None => (parts[1], ""),
     };
 
-    let mut content_len = 0usize;
-    let mut header_count = 0usize;
-    loop {
-        header_count += 1;
-        if header_count > 128 {
-            send_error(&mut stream, 400, "Too many headers");
+    let hdrs = match read_http_headers(&mut reader) {
+        Ok(h) => h,
+        Err((code, msg)) => {
+            send_error(&mut stream, code, msg);
             return;
         }
-        let mut line = String::new();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 {
-            break;
+    };
+
+    if !is_valid_host(hdrs.host.as_deref(), ctx.api_port) {
+        send_error(&mut stream, 403, "Forbidden host");
+        return;
+    }
+
+    let expected_origin = format!("http://127.0.0.1:{}", ctx.api_port);
+
+    if raw_path.starts_with("/api/") {
+        if method != "GET" && method != "POST" {
+            send_error(&mut stream, 405, "Method not allowed");
+            return;
         }
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            break;
+        let token_ok = hdrs
+            .token
+            .as_deref()
+            .map(|t| constant_time_eq(t.as_bytes(), ctx.token.as_bytes()))
+            .unwrap_or(false);
+        if !token_ok {
+            send_error(&mut stream, 403, "Missing or invalid session token");
+            return;
         }
-        if let Some((k, v)) = trimmed.split_once(':') {
-            if k.eq_ignore_ascii_case("content-length") {
-                content_len = v.trim().parse().unwrap_or(0);
+        if let Some(ref origin) = hdrs.origin {
+            if !origin.eq_ignore_ascii_case(&expected_origin) {
+                send_error(&mut stream, 403, "Forbidden origin");
+                return;
+            }
+        }
+        if let Some(ref site) = hdrs.sec_fetch_site {
+            if site != "same-origin" && site != "none" {
+                send_error(&mut stream, 403, "Forbidden fetch site");
+                return;
+            }
+        }
+        if method == "POST" && !is_json_content_type(hdrs.content_type.as_deref()) {
+            send_error(&mut stream, 415, "Content-Type must be application/json");
+            return;
+        }
+    } else if raw_path == "/" || raw_path == "/index.html" {
+        if let Some(ref origin) = hdrs.origin {
+            if !origin.eq_ignore_ascii_case(&expected_origin) {
+                send_error(&mut stream, 403, "Forbidden origin");
+                return;
+            }
+        }
+        if let Some(ref site) = hdrs.sec_fetch_site {
+            if site != "same-origin" && site != "none" {
+                send_error(&mut stream, 403, "Forbidden fetch site");
+                return;
+            }
+        }
+        if let Some(ref dest) = hdrs.sec_fetch_dest {
+            if dest != "document" {
+                send_error(&mut stream, 403, "UI cannot be embedded");
+                return;
             }
         }
     }
 
-    if content_len > MAX_HTTP_BODY {
+    if hdrs.content_len > MAX_HTTP_BODY {
         send_error(&mut stream, 413, "Payload too large");
         return;
     }
 
-    let mut body = vec![0u8; content_len];
-    if content_len > 0 && reader.read_exact(&mut body).is_err() {
+    let mut body = vec![0u8; hdrs.content_len];
+    if hdrs.content_len > 0 && reader.read_exact(&mut body).is_err() {
         return;
     }
 
     match (method, raw_path) {
-        ("GET", "/") | ("GET", "/index.html") => serve_ui_html(&mut stream),
+        ("GET", "/") | ("GET", "/index.html") => serve_ui_html(&mut stream, &ctx),
         ("GET", p) if p.starts_with("/assets/") => {
             let rel = p.trim_start_matches("/assets/");
             serve_safe_file(&mut stream, &project_root_dir().join("design").join("assets"), rel);
@@ -164,9 +439,6 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<SharedState>>) {
         ("GET", p) if p.starts_with("/thumbs/") => {
             let rel = p.trim_start_matches("/thumbs/");
             serve_safe_file(&mut stream, &app_data_dir().join("thumbs"), rel);
-        }
-        ("GET", p) if p.starts_with("/web-preview/") => {
-            serve_web_preview(&mut stream, &shared, p.trim_start_matches("/web-preview/"));
         }
         ("GET", "/api/state") => {
             let mut st = shared.lock().unwrap();
@@ -1343,14 +1615,19 @@ fn is_safe_rel_path(rel: &str) -> bool {
     !rel.contains("..") && !rel.contains('\\') && !rel.contains(':') && !rel.starts_with('/')
 }
 
-fn serve_web_preview(stream: &mut TcpStream, shared: &Arc<Mutex<SharedState>>, tail: &str) {
+fn serve_web_preview(
+    stream: &mut TcpStream,
+    shared: &Arc<Mutex<SharedState>>,
+    tail: &str,
+    api_port: u16,
+) {
     let Some((item_id, rel)) = tail.split_once('/') else {
-        send_error(stream, 404, "Not found");
+        send_preview_error(stream, api_port, 404, "Not found");
         return;
     };
     let decoded_rel = crate::web_backend::percent_decode(rel);
     if !is_safe_rel_path(&decoded_rel) {
-        send_error(stream, 403, "Forbidden");
+        send_preview_error(stream, api_port, 403, "Forbidden");
         return;
     }
     let source_path = {
@@ -1362,7 +1639,7 @@ fn serve_web_preview(stream: &mut TcpStream, shared: &Arc<Mutex<SharedState>>, t
             .map(|i| i.source_path.clone())
     };
     let Some(src) = source_path else {
-        send_error(stream, 404, "Web item not found");
+        send_preview_error(stream, api_port, 404, "Web item not found");
         return;
     };
     let entry = PathBuf::from(&src);
@@ -1378,20 +1655,43 @@ fn serve_web_preview(stream: &mut TcpStream, shared: &Arc<Mutex<SharedState>>, t
     let full = root_dir.join(target_rel);
     if let (Ok(root_c), Ok(full_c)) = (fs::canonicalize(root_dir), fs::canonicalize(&full)) {
         if !full_c.starts_with(&root_c) {
-            send_error(stream, 403, "Forbidden");
+            send_preview_error(stream, api_port, 403, "Forbidden");
             return;
         }
     }
     match fs::read(&full) {
-        Ok(bytes) => send_raw(stream, 200, crate::web_backend::mime_for_path(&full), &bytes),
-        Err(_) => send_error(stream, 404, "Preview file not found"),
+        Ok(bytes) => send_preview_raw(
+            stream,
+            api_port,
+            200,
+            crate::web_backend::mime_for_path(&full),
+            &bytes,
+        ),
+        Err(_) => send_preview_error(stream, api_port, 404, "Preview file not found"),
     }
 }
 
-fn serve_ui_html(stream: &mut TcpStream) {
+fn serve_ui_html(stream: &mut TcpStream, ctx: &ApiServerCtx) {
     let ui_path = project_root_dir().join("ui").join("index.html");
-    match fs::read(&ui_path) {
-        Ok(bytes) => send_raw(stream, 200, "text/html; charset=utf-8", &bytes),
+    match fs::read_to_string(&ui_path) {
+        Ok(raw) => {
+            let preview_origin = format!("http://127.0.0.1:{}", ctx.preview_port);
+            let rendered = raw
+                .replace("__RUST_WPP_SESSION_TOKEN__", &ctx.token)
+                .replace("__RUST_WPP_PREVIEW_ORIGIN__", &preview_origin);
+            let csp = format!(
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-src {} https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+                preview_origin
+            );
+            send_raw_with_headers(
+                stream,
+                200,
+                "text/html; charset=utf-8",
+                rendered.as_bytes(),
+                Some(&csp),
+                true,
+            );
+        }
         Err(_) => send_error(stream, 404, "ui/index.html not found"),
     }
 }
@@ -1440,23 +1740,347 @@ fn send_error(stream: &mut TcpStream, status: u16, msg: &str) {
     send_raw(stream, status, "application/json; charset=utf-8", &bytes);
 }
 
+fn send_preview_error(stream: &mut TcpStream, api_port: u16, status: u16, msg: &str) {
+    let bytes = serde_json::to_vec(&serde_json::json!({ "error": msg }))
+        .unwrap_or_else(|_| b"{\"error\":\"internal\"}".to_vec());
+    send_preview_raw(
+        stream,
+        api_port,
+        status,
+        "application/json; charset=utf-8",
+        &bytes,
+    );
+}
+
+fn send_preview_raw(
+    stream: &mut TcpStream,
+    api_port: u16,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+) {
+    let csp = format!("frame-ancestors http://127.0.0.1:{}", api_port);
+    send_raw_with_headers(stream, status, content_type, body, Some(&csp), false);
+}
+
 fn send_raw(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) {
+    send_raw_with_headers(
+        stream,
+        status,
+        content_type,
+        body,
+        Some("default-src 'none'; frame-ancestors 'none'"),
+        true,
+    );
+}
+
+fn send_raw_with_headers(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+    csp: Option<&str>,
+    deny_framing: bool,
+) {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
+        405 => "Method Not Allowed",
         413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
         _ => "Error",
     };
-    let header = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+    let mut header = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n",
         status,
         reason,
         content_type,
         body.len()
     );
+    if deny_framing {
+        header.push_str("X-Frame-Options: DENY\r\n");
+    }
+    if let Some(policy) = csp {
+        header.push_str("Content-Security-Policy: ");
+        header.push_str(policy);
+        header.push_str("\r\n");
+    }
+    header.push_str("Connection: close\r\n\r\n");
     let _ = stream.write_all(header.as_bytes());
     let _ = stream.write_all(body);
     let _ = stream.flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::load_config;
+
+    fn send_http(port: u16, req: &str) -> (u16, String, String) {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect loopback");
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        stream.write_all(req.as_bytes()).expect("write request");
+        stream.flush().expect("flush");
+        let mut resp = Vec::new();
+        let _ = stream.read_to_end(&mut resp);
+        let text = String::from_utf8_lossy(&resp).into_owned();
+        let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+        let status = head
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|s| s.parse::<u16>().ok())
+            .unwrap_or(0);
+        (status, head.to_string(), body.to_string())
+    }
+
+    fn spawn_test_servers() -> (u16, u16, String, PathBuf) {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "rwpp-test-web-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&tmp_dir).expect("create temp web dir");
+        let html_path = tmp_dir.join("index.html");
+        fs::write(&html_path, "<!doctype html><h1>preview-ok</h1>").expect("write test html");
+
+        let mut cfg = load_config(&project_root_dir());
+        cfg.items.push(WallpaperItem {
+            id: "test-web-1".into(),
+            title: "Test Web".into(),
+            desc: "Test".into(),
+            kind: WallpaperKind::Web,
+            source_path: html_path.to_string_lossy().into_owned(),
+            thumb: "/assets/orbital-eclipse.jpg".into(),
+            res: "HTML".into(),
+            res_rank: 3,
+            fps: 60,
+            ratio: "16:9".into(),
+            added_order: 1,
+            fav: false,
+            fit: FitMode::Cover,
+            speed: 1.0,
+            volume: 0,
+            ambient_a: "rgba(0,0,0,0)".into(),
+            ambient_b: "rgba(0,0,0,0)".into(),
+            managed_dir: None,
+            builtin: false,
+        });
+        let eng = WallpaperEngine::new(true);
+        let shared = Arc::new(Mutex::new(SharedState {
+            config: cfg,
+            engine: eng,
+        }));
+        let (api_port, preview_port, token) =
+            start_server_with_info(shared).expect("start test servers");
+        (api_port, preview_port, token, tmp_dir)
+    }
+
+    #[test]
+    fn session_token_is_128bit_hex_and_unique() {
+        let a = generate_session_token().expect("token a");
+        let b = generate_session_token().expect("token b");
+        assert_eq!(a.len(), 32);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+        assert!(constant_time_eq(a.as_bytes(), a.as_bytes()));
+        assert!(!constant_time_eq(a.as_bytes(), b.as_bytes()));
+    }
+
+    #[test]
+    fn host_header_validation_blocks_dns_rebinding_and_mismatch() {
+        let (api_port, preview_port, token, tmp_dir) = spawn_test_servers();
+
+        let (st_evil, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET /api/state HTTP/1.1\r\nHost: evil.example:{}\r\nX-RustWpp-Token: {}\r\n\r\n",
+                api_port, token
+            ),
+        );
+        assert_eq!(st_evil, 403);
+
+        let (st_localhost, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET /api/state HTTP/1.1\r\nHost: localhost:{}\r\nX-RustWpp-Token: {}\r\n\r\n",
+                api_port, token
+            ),
+        );
+        assert_eq!(st_localhost, 403);
+
+        let (st_missing, _, _) = send_http(
+            api_port,
+            &format!("GET /api/state HTTP/1.1\r\nX-RustWpp-Token: {}\r\n\r\n", token),
+        );
+        assert_eq!(st_missing, 403);
+
+        let (st_prev_bad, _, _) = send_http(
+            preview_port,
+            &format!(
+                "GET /web-preview/test-web-1/__entry__ HTTP/1.1\r\nHost: evil.example:{}\r\n\r\n",
+                preview_port
+            ),
+        );
+        assert_eq!(st_prev_bad, 403);
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn api_enforces_token_origin_fetch_site_and_json_content_type() {
+        let (api_port, preview_port, token, tmp_dir) = spawn_test_servers();
+
+        // Missing token
+        let (st_no_tok, _, _) = send_http(
+            api_port,
+            &format!("GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", api_port),
+        );
+        assert_eq!(st_no_tok, 403);
+
+        // Wrong token
+        let (st_bad_tok, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-RustWpp-Token: 00000000000000000000000000000000\r\n\r\n",
+                api_port
+            ),
+        );
+        assert_eq!(st_bad_tok, 403);
+
+        // Cross-origin from preview port even with valid token
+        let (st_xorig, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-RustWpp-Token: {}\r\n\r\n",
+                api_port, preview_port, token
+            ),
+        );
+        assert_eq!(st_xorig, 403);
+
+        // Same-site / cross-site Sec-Fetch-Site rejected
+        let (st_site, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nSec-Fetch-Site: same-site\r\nX-RustWpp-Token: {}\r\n\r\n",
+                api_port, token
+            ),
+        );
+        assert_eq!(st_site, 403);
+
+        // POST with text/plain rejected (415)
+        let (st_ct, _, _) = send_http(
+            api_port,
+            &format!(
+                "POST /api/pause HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-RustWpp-Token: {}\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\n{{}}",
+                api_port, api_port, token
+            ),
+        );
+        assert_eq!(st_ct, 415);
+
+        // Valid GET /api/state succeeds
+        let (st_ok, head_ok, _) = send_http(
+            api_port,
+            &format!(
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nSec-Fetch-Site: same-origin\r\nX-RustWpp-Token: {}\r\n\r\n",
+                api_port, api_port, token
+            ),
+        );
+        assert_eq!(st_ok, 200);
+        assert!(head_ok.contains("X-Content-Type-Options: nosniff"));
+        assert!(head_ok.contains("X-Frame-Options: DENY"));
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn preview_and_api_are_isolated_across_ports_and_token_never_leaks() {
+        let (api_port, preview_port, token, tmp_dir) = spawn_test_servers();
+
+        // /web-preview/ is gone from api_port
+        let (st_api_prev, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET /web-preview/test-web-1/__entry__ HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n",
+                api_port
+            ),
+        );
+        assert_eq!(st_api_prev, 404);
+
+        // /api/state is unreachable on preview_port
+        let (st_prev_api, _, _) = send_http(
+            preview_port,
+            &format!(
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-RustWpp-Token: {}\r\n\r\n",
+                preview_port, token
+            ),
+        );
+        assert_eq!(st_prev_api, 404);
+
+        // POST is rejected on preview_port
+        let (st_prev_post, _, _) = send_http(
+            preview_port,
+            &format!(
+                "POST /web-preview/test-web-1/__entry__ HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Length: 0\r\n\r\n",
+                preview_port
+            ),
+        );
+        assert_eq!(st_prev_post, 405);
+
+        // Valid preview works, sets frame-ancestors to api_port only, and contains no token
+        let (st_prev_ok, head_prev, body_prev) = send_http(
+            preview_port,
+            &format!(
+                "GET /web-preview/test-web-1/__entry__ HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n",
+                preview_port
+            ),
+        );
+        assert_eq!(st_prev_ok, 200);
+        assert!(body_prev.contains("preview-ok"));
+        assert!(!body_prev.contains(&token));
+        assert!(head_prev.contains(&format!(
+            "Content-Security-Policy: frame-ancestors http://127.0.0.1:{}",
+            api_port
+        )));
+
+        // UI HTML cannot be fetched inside an iframe or from same-site (preview_port)
+        let (st_ui_iframe, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nSec-Fetch-Dest: iframe\r\n\r\n",
+                api_port
+            ),
+        );
+        assert_eq!(st_ui_iframe, 403);
+
+        let (st_ui_samesite, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nSec-Fetch-Site: same-site\r\n\r\n",
+                api_port
+            ),
+        );
+        assert_eq!(st_ui_samesite, 403);
+
+        // Valid top-level GET / returns UI with token, preview origin, CSP, and no allow-same-origin
+        let (st_ui_ok, head_ui, body_ui) = send_http(
+            api_port,
+            &format!(
+                "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nSec-Fetch-Site: none\r\nSec-Fetch-Dest: document\r\n\r\n",
+                api_port
+            ),
+        );
+        assert_eq!(st_ui_ok, 200);
+        assert!(head_ui.contains("X-Frame-Options: DENY"));
+        assert!(head_ui.contains("Content-Security-Policy:"));
+        assert!(body_ui.contains(&token));
+        assert!(body_ui.contains(&format!("http://127.0.0.1:{}", preview_port)));
+        assert!(!body_ui.contains("allow-same-origin"));
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
 }

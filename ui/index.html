@@ -826,6 +826,11 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script>
+    (() => {
+    'use strict';
+    const __RWPP_API_TOKEN = "__RUST_WPP_SESSION_TOKEN__";
+    const __RWPP_PREVIEW_ORIGIN = "__RUST_WPP_PREVIEW_ORIGIN__";
+
     const I18N = {
       en: {
         nav_gallery: 'Gallery', nav_discover: 'Discover', nav_monitors: 'Monitors', nav_settings: 'Settings',
@@ -1207,9 +1212,10 @@
     }
 
     async function api(url, payload) {
+      const headers = { 'X-RustWpp-Token': __RWPP_API_TOKEN };
       const opts = payload !== undefined
-        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }
-        : { method: 'GET' };
+        ? { method: 'POST', headers: Object.assign(headers, { 'Content-Type': 'application/json' }), body: JSON.stringify(payload) }
+        : { method: 'GET', headers };
       const res = await fetch(url, opts);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Request failed');
@@ -1221,7 +1227,7 @@
       if (item.source_path && (item.source_path.startsWith('http://') || item.source_path.startsWith('https://'))) {
         return item.source_path;
       }
-      return `/web-preview/${encodeURIComponent(item.id)}/__entry__`;
+      return `${__RWPP_PREVIEW_ORIGIN}/web-preview/${encodeURIComponent(item.id)}/__entry__`;
     }
 
     function hasCustomWebThumb(item) {
@@ -1238,7 +1244,7 @@
     function renderCompactMedia(item) {
       if (!item) return '';
       if (item.type === 'web' && !hasCustomWebThumb(item)) {
-        return `<iframe class="card-web-frame" src="${escHtml(webPreviewUrl(item))}" title="${escHtml(itemTitle(item))}" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>`;
+        return `<iframe class="card-web-frame" src="${escHtml(webPreviewUrl(item))}" title="${escHtml(itemTitle(item))}" sandbox="allow-scripts" loading="lazy"></iframe>`;
       }
       return `<img src="${escHtml(cardThumbUrl(item.thumb))}" alt="${escHtml(itemTitle(item))}" width="480" height="270" loading="lazy">`;
     }
@@ -1250,60 +1256,6 @@
         const w = box.clientWidth;
         if (w > 0) frame.style.transform = `scale(${w / 1280})`;
       });
-    }
-
-    const capturedThumbIds = new Set();
-    function tryCaptureWebThumb(item, iframe) {
-      if (!item || item.type !== 'web' || hasCustomWebThumb(item) || capturedThumbIds.has(item.id)) return;
-      if (item.source_path && (item.source_path.startsWith('http://') || item.source_path.startsWith('https://'))) return;
-      capturedThumbIds.add(item.id);
-      const attemptCapture = () => {
-        try {
-          const doc = iframe.contentDocument;
-          const win = iframe.contentWindow;
-          if (!doc || !win) return;
-          const canvases = Array.from(doc.querySelectorAll('canvas'));
-          const targetCanvas = canvases.find(c => c.width >= 64 && c.height >= 64);
-          const uploadCanvas = (srcEl, sw, sh) => {
-            const out = document.createElement('canvas');
-            out.width = 480;
-            out.height = 270;
-            const ctx = out.getContext('2d');
-            if (!ctx) return false;
-            ctx.fillStyle = '#090A0C';
-            ctx.fillRect(0, 0, 480, 270);
-            ctx.drawImage(srcEl, 0, 0, sw, sh, 0, 0, 480, 270);
-            const sample = ctx.getImageData(0, 0, 480, 270).data;
-            let nonDark = 0;
-            for (let i = 0; i < sample.length; i += 400) {
-              if (sample[i] + sample[i + 1] + sample[i + 2] > 35) nonDark++;
-            }
-            if (nonDark < 8) return false;
-            const dataUrl = out.toDataURL('image/jpeg', 0.84);
-            api('/api/item/thumb', { id: item.id, data_url: dataUrl }).then(res => {
-              if (res && res.thumb && ui.backend) {
-                const target = ui.backend.config.items.find(i => i.id === item.id);
-                if (target) {
-                  target.thumb = res.thumb;
-                  lastStateSig = '';
-                  if (ui.nav === 'gallery') renderGallery();
-                }
-              }
-            }).catch(() => {});
-            return true;
-          };
-          if (targetCanvas) {
-            win.requestAnimationFrame(() => { try { uploadCanvas(targetCanvas, targetCanvas.width, targetCanvas.height); } catch (_) {} });
-            return;
-          }
-          const imgs = Array.from(doc.querySelectorAll('img')).filter(im => im.complete && im.naturalWidth >= 100);
-          if (imgs.length > 0) {
-            imgs.sort((a, b) => (b.naturalWidth * b.naturalHeight) - (a.naturalWidth * a.naturalHeight));
-            uploadCanvas(imgs[0], imgs[0].naturalWidth, imgs[0].naturalHeight);
-          }
-        } catch (_) {}
-      };
-      iframe.addEventListener('load', () => { setTimeout(attemptCapture, 950); }, { once: true });
     }
 
     window.__onDragState = (active) => {
@@ -1417,7 +1369,7 @@
 
       const heroMediaHtml = hero
         ? (hero.type === 'web'
-            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="${escHtml(webPreviewUrl(hero))}" title="${escHtml(itemTitle(hero))}" sandbox="allow-scripts allow-same-origin"></iframe>`
+            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="${escHtml(webPreviewUrl(hero))}" title="${escHtml(itemTitle(hero))}" sandbox="allow-scripts"></iframe>`
             : `<img class="hero-img" src="${escHtml(hero.thumb)}" alt="${escHtml(itemTitle(hero))}" width="1600" height="900" fetchpriority="high">`)
         : '';
 
@@ -1607,8 +1559,6 @@
       });
 
       scaleWebFrames();
-      const heroFrame = document.getElementById('heroWebFrame');
-      if (hero && heroFrame) tryCaptureWebThumb(hero, heroFrame);
     }
 
     async function loadOnlineGallery(query, page) {
@@ -2190,7 +2140,7 @@
       const title = itemTitle(item);
 
       const sheetPreviewHtml = item.type === 'web'
-        ? `<iframe src="${escHtml(webPreviewUrl(item))}" title="${escHtml(title)}" style="width:100%;height:100%;border:0;pointer-events:none;" sandbox="allow-scripts allow-same-origin"></iframe>`
+        ? `<iframe src="${escHtml(webPreviewUrl(item))}" title="${escHtml(title)}" style="width:100%;height:100%;border:0;pointer-events:none;" sandbox="allow-scripts"></iframe>`
         : `<img src="${escHtml(item.thumb)}" alt="${escHtml(title)}">`;
 
       const storageHtml = `
@@ -2422,6 +2372,7 @@
     window.addEventListener('focus', () => {
       if (detailSheet.hidden && pathModal.hidden) refreshState(false);
     });
+    })();
   </script>
 </body>
 </html>
