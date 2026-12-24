@@ -1255,9 +1255,46 @@
       if (!item) return '';
       const wpUrl = webPreviewUrl(item);
       if (item.type === 'web' && wpUrl && !hasCustomWebThumb(item)) {
-        return `<iframe class="card-web-frame" src="${escHtml(wpUrl)}" title="${escHtml(itemTitle(item))}" sandbox="allow-scripts" loading="lazy"></iframe>`;
+        return `<iframe class="card-web-frame" src="about:blank" data-preview-src="${escHtml(wpUrl)}" title="${escHtml(itemTitle(item))}" sandbox="allow-scripts" loading="lazy"></iframe>`;
       }
       return `<img src="${escHtml(cardThumbUrl(item.thumb))}" alt="${escHtml(itemTitle(item))}" width="480" height="270" loading="lazy">`;
+    }
+
+    let webFrameObserver = null;
+    function applyWebFrameState(frame) {
+      const target = frame.dataset.previewSrc;
+      if (!target) return;
+      const shouldRun = !document.hidden && frame.dataset.inView === '1';
+      if (shouldRun) {
+        if (frame.getAttribute('src') !== target) frame.setAttribute('src', target);
+      } else if (frame.getAttribute('src') !== 'about:blank') {
+        frame.setAttribute('src', 'about:blank');
+      }
+    }
+
+    function refreshVisibleWebFrames() {
+      document.querySelectorAll('iframe[data-preview-src]').forEach(applyWebFrameState);
+    }
+
+    function observeWebFrames() {
+      if (webFrameObserver) {
+        webFrameObserver.disconnect();
+        webFrameObserver = null;
+      }
+      const frames = document.querySelectorAll('iframe[data-preview-src]');
+      if (frames.length === 0) return;
+      if (typeof IntersectionObserver === 'undefined') {
+        frames.forEach(f => { f.dataset.inView = '1'; applyWebFrameState(f); });
+        return;
+      }
+      webFrameObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          const frame = entry.target;
+          frame.dataset.inView = entry.isIntersecting ? '1' : '0';
+          applyWebFrameState(frame);
+        });
+      }, { rootMargin: '80px 0px', threshold: 0.01 });
+      frames.forEach(frame => webFrameObserver.observe(frame));
     }
 
     function scaleWebFrames() {
@@ -1267,6 +1304,7 @@
         const w = box.clientWidth;
         if (w > 0) frame.style.transform = `scale(${w / 1280})`;
       });
+      observeWebFrames();
     }
 
     window.__onDragState = (active) => {
@@ -1381,7 +1419,7 @@
       const heroWpUrl = hero ? webPreviewUrl(hero) : null;
       const heroMediaHtml = hero
         ? (hero.type === 'web' && heroWpUrl
-            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="${escHtml(heroWpUrl)}" title="${escHtml(itemTitle(hero))}" sandbox="allow-scripts"></iframe>`
+            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="about:blank" data-preview-src="${escHtml(heroWpUrl)}" title="${escHtml(itemTitle(hero))}" sandbox="allow-scripts"></iframe>`
             : `<img class="hero-img" src="${escHtml(hero.thumb)}" alt="${escHtml(itemTitle(hero))}" width="1600" height="900" fetchpriority="high">`)
         : '';
 
@@ -2383,6 +2421,7 @@
     window.addEventListener('dragover', (e) => { e.preventDefault(); });
     window.addEventListener('drop', (e) => { e.preventDefault(); });
     window.addEventListener('resize', scaleWebFrames);
+    document.addEventListener('visibilitychange', refreshVisibleWebFrames);
     window.addEventListener('focus', () => {
       if (detailSheet.hidden && pathModal.hidden) refreshState(false);
     });
