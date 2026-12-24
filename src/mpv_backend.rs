@@ -65,43 +65,48 @@ pub fn find_libmpv_path() -> Option<PathBuf> {
 
 fn load_api() -> Option<&'static MpvApi> {
     MPV_API
-        .get_or_init(|| unsafe {
-            let lib = if let Some(path) = find_libmpv_path() {
-                Library::new(path).ok()?
-            } else {
-                Library::new("libmpv-2.dll").ok()?
-            };
-
-            let api_ver: Symbol<FnApiVersion> = lib.get(b"mpv_client_api_version\0").ok()?;
-            if (u64::from(api_ver()) >> 16) != 2 {
+        .get_or_init(|| {
+            // Strictly load libmpv-2.dll only from an absolute app-owned path (no CWD/PATH DLL search).
+            let path = find_libmpv_path()?;
+            if !path.is_absolute() || !path.is_file() {
                 return None;
             }
+            // SAFETY: `path` is a verified absolute file path under the application directory;
+            // the loaded DLL handle is leaked intentionally for `'static` function pointer lifetime.
+            unsafe {
+                let lib = Library::new(path).ok()?;
 
-            let create: Symbol<FnCreate> = lib.get(b"mpv_create\0").ok()?;
-            let initialize: Symbol<FnInitialize> = lib.get(b"mpv_initialize\0").ok()?;
-            let set_option: Symbol<FnSetOption> = lib.get(b"mpv_set_option\0").ok()?;
-            let set_option_string: Symbol<FnSetOptionString> =
-                lib.get(b"mpv_set_option_string\0").ok()?;
-            let set_property_string: Symbol<FnSetPropertyString> =
-                lib.get(b"mpv_set_property_string\0").ok()?;
-            let command: Symbol<FnCommand> = lib.get(b"mpv_command\0").ok()?;
-            let wait_event: Symbol<FnWaitEvent> = lib.get(b"mpv_wait_event\0").ok()?;
-            let error_string: Symbol<FnErrorString> = lib.get(b"mpv_error_string\0").ok()?;
-            let terminate_destroy: Symbol<FnTerminateDestroy> =
-                lib.get(b"mpv_terminate_destroy\0").ok()?;
+                let api_ver: Symbol<FnApiVersion> = lib.get(b"mpv_client_api_version\0").ok()?;
+                if (u64::from(api_ver()) >> 16) != 2 {
+                    return None;
+                }
 
-            Some(MpvApi {
-                create: *create,
-                initialize: *initialize,
-                set_option: *set_option,
-                set_option_string: *set_option_string,
-                set_property_string: *set_property_string,
-                command: *command,
-                wait_event: *wait_event,
-                error_string: *error_string,
-                terminate_destroy: *terminate_destroy,
-                _lib: lib,
-            })
+                let create: Symbol<FnCreate> = lib.get(b"mpv_create\0").ok()?;
+                let initialize: Symbol<FnInitialize> = lib.get(b"mpv_initialize\0").ok()?;
+                let set_option: Symbol<FnSetOption> = lib.get(b"mpv_set_option\0").ok()?;
+                let set_option_string: Symbol<FnSetOptionString> =
+                    lib.get(b"mpv_set_option_string\0").ok()?;
+                let set_property_string: Symbol<FnSetPropertyString> =
+                    lib.get(b"mpv_set_property_string\0").ok()?;
+                let command: Symbol<FnCommand> = lib.get(b"mpv_command\0").ok()?;
+                let wait_event: Symbol<FnWaitEvent> = lib.get(b"mpv_wait_event\0").ok()?;
+                let error_string: Symbol<FnErrorString> = lib.get(b"mpv_error_string\0").ok()?;
+                let terminate_destroy: Symbol<FnTerminateDestroy> =
+                    lib.get(b"mpv_terminate_destroy\0").ok()?;
+
+                Some(MpvApi {
+                    create: *create,
+                    initialize: *initialize,
+                    set_option: *set_option,
+                    set_option_string: *set_option_string,
+                    set_property_string: *set_property_string,
+                    command: *command,
+                    wait_event: *wait_event,
+                    error_string: *error_string,
+                    terminate_destroy: *terminate_destroy,
+                    _lib: lib,
+                })
+            }
         })
         .as_ref()
 }
@@ -391,6 +396,22 @@ impl Drop for MpvPlayer {
                 (self.api.terminate_destroy)(self.handle);
             }
             self.handle = ptr::null_mut();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_libmpv_path;
+
+    #[test]
+    fn find_libmpv_path_only_returns_absolute_app_owned_path() {
+        if let Some(p) = find_libmpv_path() {
+            assert!(p.is_absolute());
+            assert_eq!(
+                p.file_name().and_then(|n| n.to_str()),
+                Some("libmpv-2.dll")
+            );
         }
     }
 }

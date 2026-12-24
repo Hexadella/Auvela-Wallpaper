@@ -711,10 +711,17 @@ fn normalize_explorer_path(path: &Path) -> String {
     stripped.replace('/', "\\")
 }
 
+fn system_explorer_path() -> PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    root.join("explorer.exe")
+}
+
 /// Opens Explorer at a directory using raw_arg so paths with spaces never fall back to Documents.
 fn open_in_explorer_dir(dir: &Path) {
     let clean = normalize_explorer_path(dir);
-    let _ = Command::new("explorer.exe")
+    let _ = Command::new(system_explorer_path())
         .raw_arg(format!("\"{}\"", clean))
         .spawn();
 }
@@ -722,7 +729,7 @@ fn open_in_explorer_dir(dir: &Path) {
 /// Opens Explorer highlighting a specific file; quotes must come AFTER /select, for explorer.exe.
 fn open_in_explorer_select(file: &Path) {
     let clean = normalize_explorer_path(file);
-    let _ = Command::new("explorer.exe")
+    let _ = Command::new(system_explorer_path())
         .raw_arg(format!("/select,\"{}\"", clean))
         .spawn();
 }
@@ -1177,9 +1184,12 @@ fn import_online_download(
     res
 }
 
+const FFMPEG_PROTOCOL_WHITELIST: [&str; 2] = ["-protocol_whitelist", "file,crypto,data"];
+
 fn probe_video_dimensions(path: &Path) -> Option<(u32, u32)> {
     let out = Command::new("ffprobe")
         .creation_flags(CREATE_NO_WINDOW)
+        .args(FFMPEG_PROTOCOL_WHITELIST)
         .args([
             "-v",
             "error",
@@ -1214,6 +1224,7 @@ fn maybe_transcode_4k_into_vault(src: &Path, vault_dir: &Path) -> Option<PathBuf
     let out_path = vault_dir.join(format!("{}-1080p.mp4", stem));
     let ok = Command::new("ffmpeg")
         .creation_flags(CREATE_NO_WINDOW)
+        .args(FFMPEG_PROTOCOL_WHITELIST)
         .args([
             "-y",
             "-i",
@@ -1638,6 +1649,7 @@ fn register_local_file(
             let thumb_file = app_data_dir().join("thumbs").join(&thumb_name);
             let extracted = Command::new("ffmpeg")
                 .creation_flags(CREATE_NO_WINDOW)
+                .args(FFMPEG_PROTOCOL_WHITELIST)
                 .args([
                     "-y",
                     "-ss",
@@ -1658,6 +1670,7 @@ fn register_local_file(
             } else {
                 Command::new("ffmpeg")
                     .creation_flags(CREATE_NO_WINDOW)
+                    .args(FFMPEG_PROTOCOL_WHITELIST)
                     .args([
                         "-y",
                         "-i",
@@ -2476,5 +2489,18 @@ mod tests {
         assert!(validate_zip_archive(&sym_zip).is_err());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn system_tool_paths_are_absolute_and_ffmpeg_whitelist_is_restricted() {
+        let exp = system_explorer_path();
+        assert!(exp.is_absolute());
+        assert_eq!(exp.file_name().and_then(|n| n.to_str()), Some("explorer.exe"));
+
+        let tar = system32_tar_path();
+        assert!(tar.is_absolute());
+        assert_eq!(tar.file_name().and_then(|n| n.to_str()), Some("tar.exe"));
+
+        assert_eq!(FFMPEG_PROTOCOL_WHITELIST, ["-protocol_whitelist", "file,crypto,data"]);
     }
 }
