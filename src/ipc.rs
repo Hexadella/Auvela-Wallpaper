@@ -168,6 +168,34 @@ fn is_json_content_type(ct: Option<&str>) -> bool {
 pub struct SharedState {
     pub config: AppConfig,
     pub engine: WallpaperEngine,
+    pub storage_cache: Option<(HashMap<String, u64>, u64)>,
+}
+
+impl SharedState {
+    pub fn invalidate_storage_cache(&mut self) {
+        self.storage_cache = None;
+    }
+
+    pub fn ensure_storage_cache(&mut self) {
+        if self.storage_cache.is_some() {
+            return;
+        }
+        let stats = compute_storage_stats(&self.config.items);
+        self.storage_cache = Some(stats);
+    }
+}
+
+fn compute_storage_stats(items: &[WallpaperItem]) -> (HashMap<String, u64>, u64) {
+    let mut item_storage_bytes = HashMap::new();
+    let mut total_storage_bytes = 0u64;
+    for item in items {
+        if let Some(ref mdir) = item.managed_dir {
+            let sz = dir_size_bytes(Path::new(mdir));
+            item_storage_bytes.insert(item.id.clone(), sz);
+            total_storage_bytes = total_storage_bytes.saturating_add(sz);
+        }
+    }
+    (item_storage_bytes, total_storage_bytes)
 }
 
 #[derive(Serialize)]
@@ -184,7 +212,7 @@ struct StateResponse<'a> {
     last_error: Option<String>,
     storage_dir: String,
     total_storage_bytes: u64,
-    item_storage_bytes: HashMap<String, u64>,
+    item_storage_bytes: &'a HashMap<String, u64>,
 }
 
 #[derive(Deserialize)]
@@ -445,15 +473,12 @@ fn handle_api_client(
             st.engine.refresh_monitors();
             let last_error = st.engine.get_last_error();
             let storage_root = library_storage_dir();
-            let mut item_storage_bytes = HashMap::new();
-            let mut total_storage_bytes = 0u64;
-            for item in &st.config.items {
-                if let Some(ref mdir) = item.managed_dir {
-                    let sz = dir_size_bytes(Path::new(mdir));
-                    item_storage_bytes.insert(item.id.clone(), sz);
-                    total_storage_bytes = total_storage_bytes.saturating_add(sz);
-                }
-            }
+            st.ensure_storage_cache();
+            let empty_map = HashMap::new();
+            let (item_storage_bytes, total_storage_bytes) = match st.storage_cache.as_ref() {
+                Some((map, total)) => (map, *total),
+                None => (&empty_map, 0),
+            };
             let resp = StateResponse {
                 config: &st.config,
                 monitors: &st.engine.monitors,
@@ -811,6 +836,7 @@ fn delete_item_permanently(
         st.engine.sync_from_config(&cfg_stop);
 
         st.config.items.retain(|i| i.id != id);
+        st.invalidate_storage_cache();
         let _ = save_config(&st.config);
 
         let thumb_rel = item
@@ -895,6 +921,7 @@ fn migrate_item_to_library(shared: &Arc<Mutex<SharedState>>, id: &str) -> Result
         if let Some(it) = st.config.items.iter_mut().find(|i| i.id == id) {
             it.managed_dir = Some(vault_dir.to_string_lossy().into_owned());
         }
+        st.invalidate_storage_cache();
         let _ = save_config(&st.config);
         return Ok(bytes);
     }
@@ -912,6 +939,7 @@ fn migrate_item_to_library(shared: &Arc<Mutex<SharedState>>, id: &str) -> Result
         it.source_path = new_entry.to_string_lossy().into_owned();
         it.managed_dir = Some(vault_dir.to_string_lossy().into_owned());
     }
+    st.invalidate_storage_cache();
     let _ = save_config(&st.config);
     let cfg_clone = st.config.clone();
     st.engine.sync_from_config(&cfg_clone);
@@ -1035,6 +1063,7 @@ fn register_remote_url(
         builtin: false,
     };
     st.config.items.insert(0, item.clone());
+    st.invalidate_storage_cache();
     let _ = save_config(&st.config);
     Ok(item)
 }
@@ -1792,6 +1821,7 @@ fn register_local_file(
     };
 
     st.config.items.insert(0, item.clone());
+    st.invalidate_storage_cache();
     let _ = save_config(&st.config);
     Ok(item)
 }
@@ -2139,6 +2169,7 @@ mod tests {
         let shared = Arc::new(Mutex::new(SharedState {
             config: cfg,
             engine: eng,
+            storage_cache: None,
         }));
         let (api_port, preview_port, token) =
             start_server_with_info(shared).expect("start test servers");
@@ -2533,5 +2564,97 @@ mod tests {
         assert!(!is_safe_item_id(r"a\b"));
         assert!(!is_safe_item_id("C:evil"));
         assert!(!is_safe_item_id("bad\0id"));
+    }
+
+    #[test]
+    fn storage_cache_avoids_repeated_disk_walks_and_invalidates_cleanly() {
+        let base = std::env::temp_dir().join(format!(
+            "rwpp-bench-storage-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let mut items = Vec::new();
+        for dir_idx in 0..10usize {
+            let sub = base.join(format!("item-{}", dir_idx));
+            let nested = sub.join("assets");
+            fs::create_dir_all(&nested).expect("create temp storage dir");
+            for f_idx in 0..20usize {
+                fs::write(nested.join(format!("f{}.bin", f_idx)), [42u8; 512])
+                    .expect("write temp file");
+            }
+            items.push(WallpaperItem {
+                id: format!("item-{}", dir_idx),
+                title: format!("Item {}", dir_idx),
+                desc: "bench".into(),
+                kind: WallpaperKind::Web,
+                source_path: sub.join("index.html").to_string_lossy().into_owned(),
+                thumb: "/assets/orbital-eclipse.jpg".into(),
+                res: "HTML".into(),
+                res_rank: 3,
+                fps: 60,
+                ratio: "16:9".into(),
+                added_order: dir_idx as u64,
+                fav: false,
+                fit: FitMode::Cover,
+                speed: 1.0,
+                volume: 0,
+                ambient_a: "rgba(0,0,0,0)".into(),
+                ambient_b: "rgba(0,0,0,0)".into(),
+                managed_dir: Some(sub.to_string_lossy().into_owned()),
+                builtin: false,
+            });
+        }
+
+        let expected_total: u64 = 10 * 20 * 512;
+
+        // Baseline: uncached recursive disk walk on 50 consecutive /api/state calls
+        let t0 = std::time::Instant::now();
+        let mut uncached_sum = 0u64;
+        for _ in 0..50 {
+            let (_, tot) = compute_storage_stats(&items);
+            uncached_sum = uncached_sum.wrapping_add(tot);
+        }
+        let uncached_dur = t0.elapsed();
+
+        // Optimized: cached storage_cache on 50 consecutive /api/state calls
+        let mut cfg = load_config(&project_root_dir());
+        cfg.items = items;
+        let mut st = SharedState {
+            config: cfg,
+            engine: WallpaperEngine::new(true),
+            storage_cache: None,
+        };
+        let t1 = std::time::Instant::now();
+        let mut cached_sum = 0u64;
+        for _ in 0..50 {
+            st.ensure_storage_cache();
+            let tot = st.storage_cache.as_ref().map(|(_, t)| *t).unwrap_or(0);
+            cached_sum = cached_sum.wrapping_add(tot);
+        }
+        let cached_dur = t1.elapsed();
+
+        assert_eq!(uncached_sum, expected_total * 50);
+        assert_eq!(cached_sum, expected_total * 50);
+
+        // Verify invalidation picks up mutations
+        fs::write(base.join("item-0").join("assets").join("extra.bin"), [9u8; 4096])
+            .expect("write extra file");
+        st.ensure_storage_cache();
+        assert_eq!(st.storage_cache.as_ref().map(|(_, t)| *t), Some(expected_total));
+        st.invalidate_storage_cache();
+        st.ensure_storage_cache();
+        assert_eq!(
+            st.storage_cache.as_ref().map(|(_, t)| *t),
+            Some(expected_total + 4096)
+        );
+
+        eprintln!(
+            "[OPT-D BENCH] 50 calls over 200 files: uncached={:?}, cached={:?}",
+            uncached_dur, cached_dur
+        );
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

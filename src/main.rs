@@ -94,6 +94,7 @@ fn main() {
     let shared = Arc::new(Mutex::new(SharedState {
         config: cfg,
         engine: eng,
+        storage_cache: None,
     }));
     desktop::trim_process_memory();
 
