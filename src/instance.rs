@@ -5,8 +5,8 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
 
-const MUTEX_NAME: &str = "Local\\rust-wpp-single-instance-v1";
-const ACTIVATE_EVENT_NAME: &str = "Local\\rust-wpp-activate-v1";
+const MUTEX_NAME: &str = "Local\\auvela-wallpaper-single-instance-v1";
+const ACTIVATE_EVENT_NAME: &str = "Local\\auvela-wallpaper-activate-v1";
 
 pub struct SingleInstanceGuard {
     mutex: HANDLE,

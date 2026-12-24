@@ -319,7 +319,7 @@ impl WallpaperEngine {
                 let (event_name, ready_ev) = if old_opt.is_some() {
                     let seq = self.next_event_seq;
                     self.next_event_seq = self.next_event_seq.wrapping_add(1);
-                    let name = format!("Local\\rust-wpp-ready-{}-{}", std::process::id(), seq);
+                    let name = format!("Local\\auvela-ready-{}-{}", std::process::id(), seq);
                     let ev = OwnedNamedEvent::create(&name);
                     (ev.as_ref().map(|_| name), ev)
                 } else {

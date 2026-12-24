@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="design/assets/logo.png" alt="Rust-WPP Logo" width="104" />
+  <img src="design/assets/logo.png" alt="Auvela Wallpaper Logo" width="104" />
 </p>
 
-<h1 align="center">Rust-WPP</h1>
+<h1 align="center">Auvela Wallpaper</h1>
 
 <p align="center">
   Free, open-source, lightweight live wallpaper engine for Windows 10 and Windows 11 (24H2+) written from scratch in Rust.
@@ -14,16 +14,16 @@
 ## Screenshots
 
 ### Gallery & Live Wallpaper Playback
-![Rust-WPP Gallery Hero](docs/screenshots/gallery-hero.jpg)
+![Auvela Wallpaper Gallery Hero](docs/screenshots/gallery-hero.jpg)
 
 ### Library Grid & 4K-to-1080p Optimized Collection
-![Rust-WPP Gallery Grid](docs/screenshots/gallery-grid.jpg)
+![Auvela Wallpaper Gallery Grid](docs/screenshots/gallery-grid.jpg)
 
 ### Discover Online Wallpapers (Wallhaven HD/4K)
-![Rust-WPP Discover Tab](docs/screenshots/discover-online.jpg)
+![Auvela Wallpaper Discover Tab](docs/screenshots/discover-online.jpg)
 
 ### Interactive HTML / WebGL Desktop Wallpaper
-![Rust-WPP Interactive Web Wallpaper](docs/screenshots/interactive-web-html.jpg)
+![Auvela Wallpaper Interactive Web Wallpaper](docs/screenshots/interactive-web-html.jpg)
 
 ## Measured Resource Footprint
 
@@ -39,7 +39,7 @@ Measured on Windows 11 Build 26300 (AMD Radeon 760M iGPU + NVIDIA RTX 4050 dGPU,
 
 Closing the gallery window (`X`) tears down WebView2 completely (0 MB browser RAM) while keeping wallpapers active in the system tray.
 
-## Features (v1.0.0)
+## Features (v1.1.0)
 
 - **Windows 11 24H2+ Raised Desktop & Win10 WorkerW support:** Embeds behind desktop icons with zero click blocking, zero Explorer freezes, boot-ready startup wait, and automatic recovery if Explorer restarts.
 - **Isolated Split-Worker Architecture (`--worker` + Win32 Job Object):** Keeps the tray supervisor tiny, reclaims 100% of worker Private Commit when switching or stopping wallpapers, isolates crashes, and uses zero-flicker overlap hotswap.
@@ -59,8 +59,8 @@ Closing the gallery window (`X`) tears down WebView2 completely (0 MB browser RA
 
 Download from the **Releases** page:
 
-- **`Rust-WPP-v1.0.0-Setup.exe`** (Recommended): Multilingual Windows installer (English default, Indonesian, Chinese Simplified, Turkish) with automatic runtime prerequisite check/install (Visual C++ 2015-2022 Redistributable x64, WebView2 Runtime, optional FFmpeg), Start Menu & Desktop shortcuts, and a clean uninstaller.
-- **`Rust-WPP-v1.0.0-win64-portable.zip`**: Self-contained portable package with bilingual `README.txt` (English + Bahasa Indonesia) and `Check-System-Requirements.bat`.
+- **`Auvela-Wallpaper-v1.1.0-Setup.exe`** (Recommended): Multilingual Windows installer (English default, Indonesian, Chinese Simplified, Turkish) with automatic runtime prerequisite check/install (Visual C++ 2015-2022 Redistributable x64, WebView2 Runtime, optional FFmpeg), Start Menu & Desktop shortcuts, in-place upgrade from Rust-WPP v1.0.0, and a clean uninstaller.
+- **`Auvela-Wallpaper-v1.1.0-win64-portable.zip`**: Self-contained portable package with bilingual `README.txt` (English + Bahasa Indonesia) and `Check-System-Requirements.bat`.
 
 ## Build from Source
 
@@ -82,11 +82,11 @@ cargo build --release
 # 3. Copy libmpv-2.dll beside the executable
 Copy-Item .\libs\libmpv-2.dll .\target\release\libmpv-2.dll
 
-# 4. Launch Rust-WPP
-.\target\release\rust-wpp.exe
+# 4. Launch Auvela Wallpaper
+.\target\release\auvela-wallpaper.exe
 ```
 
-To build both `Rust-WPP-v1.0.0-Setup.exe` and `Rust-WPP-v1.0.0-win64-portable.zip` into `dist/`:
+To build both `Auvela-Wallpaper-v1.1.0-Setup.exe` and `Auvela-Wallpaper-v1.1.0-win64-portable.zip` into `dist/`:
 
 ```powershell
 .\scripts\build-dist.ps1

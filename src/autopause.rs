@@ -153,7 +153,7 @@ fn check_foreground_occlusion(check_fullscreen: bool, check_maximized: bool) -> 
             return None;
         }
 
-        // Ignore our own UI windows so previewing in Rust-WPP does not pause wallpapers.
+        // Ignore our own UI windows so previewing in Auvela Wallpaper does not pause wallpapers.
         let mut pid = 0u32;
         GetWindowThreadProcessId(fg, Some(&mut pid));
         if pid == std::process::id() {

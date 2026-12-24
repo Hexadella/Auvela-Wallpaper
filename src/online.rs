@@ -118,7 +118,7 @@ fn matches_expected_magic(ext: &str, bytes: &[u8]) -> bool {
 
 fn https_get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let (host, port, path) = parse_https_url(url)?;
-    let ua_w = to_wide("Rust-WPP/1.0");
+    let ua_w = to_wide("AuvelaWallpaper/1.1");
     let host_w = to_wide(&host);
     let verb_w = to_wide("GET");
     let path_w = to_wide(&path);

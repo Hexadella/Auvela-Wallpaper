@@ -4,7 +4,7 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=app.rc");
-    println!("cargo:rerun-if-changed=design/assets/rust-wpp.ico");
+    println!("cargo:rerun-if-changed=design/assets/auvela-wallpaper.ico");
 
     let Ok(out_dir_str) = env::var("OUT_DIR") else {
         return;

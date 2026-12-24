@@ -104,7 +104,7 @@ impl UiWindow {
             let hinstance = HINSTANCE(hmodule.0);
 
             let id = NEXT_UI_CLASS_ID.fetch_add(1, Ordering::Relaxed);
-            let class_name_wide: Vec<u16> = format!("RustWppUiWindow_{}\0", id)
+            let class_name_wide: Vec<u16> = format!("AuvelaUiWindow_{}\0", id)
                 .encode_utf16()
                 .collect();
             let title_wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
@@ -327,7 +327,7 @@ pub struct UiSession {
 
 impl UiSession {
     pub fn open(port: u16, shared: Arc<Mutex<SharedState>>) -> Result<Self, String> {
-        let window = UiWindow::new("Rust-WPP", 1240, 820)?;
+        let window = UiWindow::new("Auvela Wallpaper", 1240, 820)?;
         let (w, h) = window.client_size();
         let bounds = Rect {
             position: PhysicalPosition::new(0, 0).into(),
@@ -337,7 +337,7 @@ impl UiSession {
         let data_dir = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join("Rust-WPP")
+            .join("Auvela Wallpaper")
             .join("webview-ui");
         let _ = std::fs::create_dir_all(&data_dir);
         let mut web_context = WebContext::new(Some(data_dir));

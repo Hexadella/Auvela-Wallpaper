@@ -1,9 +1,9 @@
-﻿; Rust-WPP v1.0.0 Windows Installer Script (Inno Setup 6, 4 Languages, English Default)
+﻿; Auvela Wallpaper v1.1.0 Windows Installer Script (Inno Setup 6, 4 Languages, English Default)
 
-#define MyAppName "Rust-WPP"
-#define MyAppVersion "1.0.0"
-#define MyAppPublisher "Rust-WPP"
-#define MyAppExeName "rust-wpp.exe"
+#define MyAppName "Auvela Wallpaper"
+#define MyAppVersion "1.1.0"
+#define MyAppPublisher "Auvela Wallpaper"
+#define MyAppExeName "auvela-wallpaper.exe"
 
 [Setup]
 AppId={{B48D9A72-5C31-4E2A-9F1B-74C983E2A610}
@@ -21,11 +21,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 ShowLanguageDialog=yes
 LanguageDetectionMethod=none
-SetupIconFile=..\design\assets\rust-wpp.ico
+SetupIconFile=..\design\assets\auvela-wallpaper.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 OutputDir=..\dist
-OutputBaseFilename=Rust-WPP-v{#MyAppVersion}-Setup
+OutputBaseFilename=Auvela-Wallpaper-v{#MyAppVersion}-Setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -41,10 +41,10 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 [CustomMessages]
 ; English (Default)
 english.DesktopIcon=Create a Desktop shortcut
-english.AutoStart=Launch Rust-WPP automatically at Windows startup (tray mode)
+english.AutoStart=Launch Auvela Wallpaper automatically at Windows startup (tray mode)
 english.StartupGroup=Shortcuts & Startup:
-english.UninstallApp=Uninstall Rust-WPP
-english.LaunchApp=Launch Rust-WPP now
+english.UninstallApp=Uninstall Auvela Wallpaper
+english.LaunchApp=Launch Auvela Wallpaper now
 english.PrereqTitle=System Requirements Check
 english.PrereqSub=Checking required runtime components on this PC.
 english.PrereqAllOk=All required components (Visual C++ Redistributable & WebView2 Runtime) are already installed. Click Next to continue.
@@ -57,15 +57,15 @@ english.FfInstalled=FFmpeg for video thumbnails & 4K->1080p downscale [Installed
 english.FfMissing=Install FFmpeg via winget for video thumbnails & 4K->1080p [Optional]
 english.DlTitle=Downloading System Requirements
 english.DlSub=Please wait while official Microsoft runtime installers are downloaded...
-english.DlFailed=Failed to download prerequisite components (check internet connection). Continue installing Rust-WPP anyway?
-english.CleanUninstallPrompt=Do you also want to permanently delete all saved wallpapers, settings, and caches for Rust-WPP? Choose Yes for a 100%% clean removal, or No to keep your wallpaper library.
+english.DlFailed=Failed to download prerequisite components (check internet connection). Continue installing Auvela Wallpaper anyway?
+english.CleanUninstallPrompt=Do you also want to permanently delete all saved wallpapers, settings, and caches for Auvela Wallpaper? Choose Yes for a 100%% clean removal, or No to keep your wallpaper library.
 
 ; Bahasa Indonesia
 indonesian.DesktopIcon=Buat shortcut di Desktop
-indonesian.AutoStart=Jalankan Rust-WPP otomatis saat Windows mulai (mode tray)
+indonesian.AutoStart=Jalankan Auvela Wallpaper otomatis saat Windows mulai (mode tray)
 indonesian.StartupGroup=Shortcut & Startup:
-indonesian.UninstallApp=Hapus Instalasi Rust-WPP
-indonesian.LaunchApp=Jalankan Rust-WPP sekarang
+indonesian.UninstallApp=Hapus Instalasi Auvela Wallpaper
+indonesian.LaunchApp=Jalankan Auvela Wallpaper sekarang
 indonesian.PrereqTitle=Pemeriksaan Syarat Sistem
 indonesian.PrereqSub=Memastikan komponen sistem yang dibutuhkan sudah terpasang.
 indonesian.PrereqAllOk=Semua syarat wajib (Visual C++ Redistributable & WebView2 Runtime) sudah terpasang. Klik Lanjut untuk meneruskan.
@@ -78,15 +78,15 @@ indonesian.FfInstalled=FFmpeg untuk thumbnail video & konversi 4K->1080p [Sudah 
 indonesian.FfMissing=Pasang FFmpeg via winget untuk thumbnail video & 4K->1080p [Opsional]
 indonesian.DlTitle=Mengunduh Syarat Sistem
 indonesian.DlSub=Mohon tunggu sementara installer resmi Microsoft sedang diunduh...
-indonesian.DlFailed=Gagal mengunduh komponen syarat sistem (periksa koneksi internet). Lanjutkan pemasangan Rust-WPP sekarang?
-indonesian.CleanUninstallPrompt=Apakah Anda juga ingin menghapus permanen seluruh koleksi wallpaper yang tersimpan, pengaturan, dan cache Rust-WPP? Pilih Yes untuk penghapusan bersih 100%%, atau No untuk menyimpan koleksi Anda.
+indonesian.DlFailed=Gagal mengunduh komponen syarat sistem (periksa koneksi internet). Lanjutkan pemasangan Auvela Wallpaper sekarang?
+indonesian.CleanUninstallPrompt=Apakah Anda juga ingin menghapus permanen seluruh koleksi wallpaper yang tersimpan, pengaturan, dan cache Auvela Wallpaper? Pilih Yes untuk penghapusan bersih 100%%, atau No untuk menyimpan koleksi Anda.
 
 ; Simplified Chinese
 chinesesimplified.DesktopIcon=创建桌面快捷方式
-chinesesimplified.AutoStart=随 Windows 自动启动 Rust-WPP（托盘模式）
+chinesesimplified.AutoStart=随 Windows 自动启动 Auvela Wallpaper（托盘模式）
 chinesesimplified.StartupGroup=快捷方式与启动项：
-chinesesimplified.UninstallApp=卸载 Rust-WPP
-chinesesimplified.LaunchApp=立即启动 Rust-WPP
+chinesesimplified.UninstallApp=卸载 Auvela Wallpaper
+chinesesimplified.LaunchApp=立即启动 Auvela Wallpaper
 chinesesimplified.PrereqTitle=系统运行环境检查
 chinesesimplified.PrereqSub=正在检查此计算机所需的运行组件。
 chinesesimplified.PrereqAllOk=所有必需组件（Visual C++ 运行库和 WebView2）均已安装。请点击下一步继续。
@@ -99,15 +99,15 @@ chinesesimplified.FfInstalled=FFmpeg（视频缩略图与 4K 转 1080p）[已安
 chinesesimplified.FfMissing=通过 winget 安装 FFmpeg（视频缩略图与 4K 转 1080p）[可选]
 chinesesimplified.DlTitle=正在下载系统组件
 chinesesimplified.DlSub=请稍候，正在从 Microsoft 官方下载安装程序...
-chinesesimplified.DlFailed=下载系统组件失败（请检查网络连接）。是否仍继续安装 Rust-WPP？
-chinesesimplified.CleanUninstallPrompt=是否同时永久删除所有已保存的壁纸、设置和 Rust-WPP 缓存？选择“是”彻底清理，选择“否”保留壁纸库。
+chinesesimplified.DlFailed=下载系统组件失败（请检查网络连接）。是否仍继续安装 Auvela Wallpaper？
+chinesesimplified.CleanUninstallPrompt=是否同时永久删除所有已保存的壁纸、设置和 Auvela Wallpaper 缓存？选择“是”彻底清理，选择“否”保留壁纸库。
 
 ; Turkish
 turkish.DesktopIcon=Masaüstü kısayolu oluştur
-turkish.AutoStart=Windows başlangıcında Rust-WPP'yi otomatik başlat (tepsi modu)
+turkish.AutoStart=Windows başlangıcında Auvela Wallpaper'ı otomatik başlat (tepsi modu)
 turkish.StartupGroup=Kısayollar ve Başlangıç:
-turkish.UninstallApp=Rust-WPP'yi Kaldır
-turkish.LaunchApp=Rust-WPP'yi şimdi başlat
+turkish.UninstallApp=Auvela Wallpaper'ı Kaldır
+turkish.LaunchApp=Auvela Wallpaper'ı şimdi başlat
 turkish.PrereqTitle=Sistem Gereksinimleri Kontrolü
 turkish.PrereqSub=Bu bilgisayarda gerekli çalışma zamanı bileşenleri kontrol ediliyor.
 turkish.PrereqAllOk=Tüm zorunlu bileşenler (Visual C++ Redistributable ve WebView2 Runtime) zaten kurulu. Devam etmek için İleri'ye tıklayın.
@@ -120,8 +120,8 @@ turkish.FfInstalled=Video küçük resimleri ve 4K->1080p için FFmpeg [Kurulu]
 turkish.FfMissing=Winget ile FFmpeg kur (küçük resim ve 4K->1080p) [İsteğe bağlı]
 turkish.DlTitle=Sistem Bileşenleri İndiriliyor
 turkish.DlSub=Resmi Microsoft kurulum dosyaları indirilirken lütfen bekleyin...
-turkish.DlFailed=Gerekli bileşenler indirilemedi (internet bağlantısını kontrol edin). Rust-WPP kurulumuna yine de devam edilsin mi?
-turkish.CleanUninstallPrompt=Kaydedilmiş tüm duvar kağıtlarını, ayarları ve Rust-WPP önbelleğini de kalıcı olarak silmek istiyor musunuz? %100 temiz kaldırma için Evet, arşivinizi korumak için Hayır seçin.
+turkish.DlFailed=Gerekli bileşenler indirilemedi (internet bağlantısını kontrol edin). Auvela Wallpaper kurulumuna yine de devam edilsin mi?
+turkish.CleanUninstallPrompt=Kaydedilmiş tüm duvar kağıtlarını, ayarları ve Auvela Wallpaper önbelleğini de kalıcı olarak silmek istiyor musunuz? %100 temiz kaldırma için Evet, arşivinizi korumak için Hayır seçin.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:StartupGroup}"
@@ -130,21 +130,31 @@ Name: "autostart"; Description: "{cm:AutoStart}"; GroupDescription: "{cm:Startup
 [Dirs]
 Name: "{app}\library"; Flags: uninsneveruninstall
 
+[InstallDelete]
+Type: files; Name: "{app}\rust-wpp.exe"
+Type: files; Name: "{app}\design\assets\rust-wpp.ico"
+Type: files; Name: "{group}\Rust-WPP.lnk"
+Type: files; Name: "{group}\Uninstall Rust-WPP.lnk"
+Type: files; Name: "{group}\Hapus Instalasi Rust-WPP.lnk"
+Type: files; Name: "{group}\卸载 Rust-WPP.lnk"
+Type: files; Name: "{group}\Rust-WPP'yi Kaldır.lnk"
+Type: files; Name: "{autodesktop}\Rust-WPP.lnk"
+
 [Files]
-Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\rust-wpp.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\README.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\shaders\*"; DestDir: "{app}\shaders"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\dist\Rust-WPP-v{#MyAppVersion}-portable\design\assets\*"; DestDir: "{app}\design\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\Auvela-Wallpaper-v{#MyAppVersion}-portable\auvela-wallpaper.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Auvela-Wallpaper-v{#MyAppVersion}-portable\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Auvela-Wallpaper-v{#MyAppVersion}-portable\README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Auvela-Wallpaper-v{#MyAppVersion}-portable\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\Auvela-Wallpaper-v{#MyAppVersion}-portable\shaders\*"; DestDir: "{app}\shaders"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\Auvela-Wallpaper-v{#MyAppVersion}-portable\design\assets\*"; DestDir: "{app}\design\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\design\assets\rust-wpp.ico"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\design\assets\auvela-wallpaper.ico"
 Name: "{group}\{cm:UninstallApp}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\design\assets\rust-wpp.ico"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\design\assets\auvela-wallpaper.ico"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Rust-WPP"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Tasks: autostart; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Auvela Wallpaper"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Tasks: autostart; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
@@ -157,6 +167,7 @@ var
   HasWebView2: Boolean;
   HasFfmpeg: Boolean;
   PrereqsInstalledOnce: Boolean;
+  HadLegacyAutoStart: Boolean;
 
 function IsVcRedistInstalled: Boolean;
 var
@@ -226,6 +237,7 @@ procedure StopRunningApp;
 var
   ResultCode: Integer;
 begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM auvela-wallpaper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM rust-wpp.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(300);
 end;
@@ -365,8 +377,26 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  HadLegacyAutoStart := RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Rust-WPP');
   StopRunningApp;
   Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  RunCmd: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    // Remove legacy v1.0.0 startup entries so upgrading never creates duplicates.
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Rust-WPP');
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'Rust-WPP');
+    if HadLegacyAutoStart and (not WizardIsTaskSelected('autostart')) then
+    begin
+      RunCmd := '"' + ExpandConstant('{app}\{#MyAppExeName}') + '" --minimized';
+      RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Auvela Wallpaper', RunCmd);
+    end;
+  end;
 end;
 
 function InitializeUninstall: Boolean;
@@ -377,10 +407,12 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  AppLibDir, RoamingDir, LocalDir: String;
+  AppLibDir, RoamingDir, LocalDir, LegacyLocalDir: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Auvela Wallpaper');
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'Auvela Wallpaper');
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Rust-WPP');
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'Rust-WPP');
 
@@ -389,11 +421,13 @@ begin
       if MsgBox(CustomMessage('CleanUninstallPrompt'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       begin
         AppLibDir := ExpandConstant('{app}\library');
-        RoamingDir := ExpandConstant('{userappdata}\Rust-WPP');
-        LocalDir := ExpandConstant('{localappdata}\Rust-WPP');
+        RoamingDir := ExpandConstant('{userappdata}\Auvela Wallpaper');
+        LocalDir := ExpandConstant('{localappdata}\Auvela Wallpaper');
+        LegacyLocalDir := ExpandConstant('{localappdata}\Rust-WPP');
         if DirExists(AppLibDir) then DelTree(AppLibDir, True, True, True);
         if DirExists(RoamingDir) then DelTree(RoamingDir, True, True, True);
         if DirExists(LocalDir) then DelTree(LocalDir, True, True, True);
+        if DirExists(LegacyLocalDir) then DelTree(LegacyLocalDir, True, True, True);
         RemoveDir(ExpandConstant('{app}'));
       end;
     end;

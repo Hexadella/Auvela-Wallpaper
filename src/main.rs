@@ -101,7 +101,7 @@ fn main() {
     let port = match ipc::start_server(shared.clone()) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("[rust-wpp] {}", e);
+            eprintln!("[auvela-wallpaper] {}", e);
             return;
         }
     };

@@ -103,13 +103,13 @@ mod tests {
     };
 
     #[test]
-    fn local_wallpaper_navigation_allows_only_rustwpp_localhost() {
-        assert!(is_allowed_local_wallpaper_nav("https://rustwpp.localhost/index.html"));
-        assert!(is_allowed_local_wallpaper_nav("https://RUSTWPP.LOCALHOST/app.js"));
+    fn local_wallpaper_navigation_allows_only_auvela_localhost() {
+        assert!(is_allowed_local_wallpaper_nav("https://auvela.localhost/index.html"));
+        assert!(is_allowed_local_wallpaper_nav("https://AUVELA.LOCALHOST/app.js"));
 
-        assert!(!is_allowed_local_wallpaper_nav("http://rustwpp.localhost/index.html"));
-        assert!(!is_allowed_local_wallpaper_nav("https://rustwpp.localhost.evil.com/"));
-        assert!(!is_allowed_local_wallpaper_nav("https://rustwpp.localhost@evil.com/"));
+        assert!(!is_allowed_local_wallpaper_nav("http://auvela.localhost/index.html"));
+        assert!(!is_allowed_local_wallpaper_nav("https://auvela.localhost.evil.com/"));
+        assert!(!is_allowed_local_wallpaper_nav("https://auvela.localhost@evil.com/"));
         assert!(!is_allowed_local_wallpaper_nav("https://evil.example/"));
         assert!(!is_allowed_local_wallpaper_nav("file:///C:/Windows/win.ini"));
         assert!(!is_allowed_local_wallpaper_nav("javascript:alert(1)"));
@@ -162,7 +162,7 @@ fn is_desktop_class(hwnd: HWND) -> bool {
     matches!(
         cls.as_str(),
         "SysListView32" | "SHELLDLL_DefView" | "Progman" | "WorkerW"
-    ) || cls.starts_with("RustWppWallpaper_")
+    ) || cls.starts_with("AuvelaWallpaper_")
 }
 
 fn call_cdp(webview: &WebView, method: &str, params_json: &str) {
@@ -364,7 +364,7 @@ fn extract_https_origin(url: &str) -> Option<String> {
 
 fn is_allowed_local_wallpaper_nav(nav_url: &str) -> bool {
     extract_https_origin(nav_url)
-        .map(|o| o == "https://rustwpp.localhost")
+        .map(|o| o == "https://auvela.localhost")
         .unwrap_or(false)
 }
 
@@ -383,7 +383,7 @@ fn protocol_response(
     if let Some(ct) = content_type {
         builder = builder
             .header("Content-Type", ct)
-            .header("Access-Control-Allow-Origin", "https://rustwpp.localhost");
+            .header("Access-Control-Allow-Origin", "https://auvela.localhost");
     }
     builder
         .body(body)
@@ -414,7 +414,7 @@ pub fn run_web_loop(
         let data_dir = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join("Rust-WPP")
+            .join("Auvela Wallpaper")
             .join("webview-wallpaper");
         let _ = fs::create_dir_all(&data_dir);
         let mut web_context = WebContext::new(Some(data_dir));
@@ -454,7 +454,7 @@ pub fn run_web_loop(
                 .and_then(|s| s.to_str())
                 .unwrap_or("index.html")
                 .to_string();
-            let entry_url = format!("https://rustwpp.localhost/{}", entry_name);
+            let entry_url = format!("https://auvela.localhost/{}", entry_name);
 
             WebViewBuilder::with_web_context(&mut web_context)
                 .with_bounds(bounds)
@@ -464,7 +464,7 @@ pub fn run_web_loop(
                 .with_additional_browser_args(WEB_WALLPAPER_ARGS)
                 .with_navigation_handler(|nav_url| is_allowed_local_wallpaper_nav(&nav_url))
                 .with_new_window_req_handler(|_| false)
-                .with_custom_protocol("rustwpp".to_string(), move |_id, req| {
+                .with_custom_protocol("auvela".to_string(), move |_id, req| {
                     let raw = req.uri().path().trim_start_matches('/');
                     let decoded = percent_decode(raw);
                     let rel = if decoded.is_empty() {

@@ -30,14 +30,14 @@ if ([string]::IsNullOrWhiteSpace($ReleaseTag)) {
 }
 
 Write-Host "Fetching pinned mpv-dev-x86_64 release metadata for tag '$ReleaseTag'..."
-$rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/tags/$ReleaseTag" -Headers @{"User-Agent"="Rust-WPP"}
+$rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/tags/$ReleaseTag" -Headers @{"User-Agent"="AuvelaWallpaper"}
 $asset = $rel.assets | Where-Object { $_.name -match "^mpv-dev-x86_64-[0-9]+-git-.*\.7z$" } | Select-Object -First 1
 if (-not $asset) {
     throw "Could not find mpv-dev-x86_64 .7z asset in release tag '$ReleaseTag'."
 }
 
 $runId = [System.Guid]::NewGuid().ToString("N")
-$extractDir = Join-Path $env:TEMP "rust-wpp-libmpv-$runId"
+$extractDir = Join-Path $env:TEMP "auvela-wallpaper-libmpv-$runId"
 $archive = Join-Path $extractDir $asset.name
 New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
 

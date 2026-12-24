@@ -7,7 +7,7 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
 
-/// Returns true if another application (excluding Rust-WPP and its workers) is actively playing audio.
+/// Returns true if another application (excluding Auvela Wallpaper and its workers) is actively playing audio.
 pub fn is_other_app_playing_audio(ignore_pids: &[u32]) -> bool {
     // SAFETY: Initializes MTA COM on this thread, queries read-only WASAPI audio session
     // interfaces, and balances CoUninitialize when CoInitializeEx succeeded.

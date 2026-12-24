@@ -243,6 +243,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "auvela-wallpaper"
+version = "1.1.0"
+dependencies = [
+ "bytemuck",
+ "dirs 5.0.1",
+ "image",
+ "libloading 0.8.9",
+ "pollster",
+ "raw-window-handle",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tray-icon",
+ "wgpu",
+ "windows 0.58.0",
+ "windows-core 0.60.1",
+ "wry",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2819,26 +2839,6 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "rust-wpp"
-version = "1.0.0"
-dependencies = [
- "bytemuck",
- "dirs 5.0.1",
- "image",
- "libloading 0.8.9",
- "pollster",
- "raw-window-handle",
- "rfd",
- "serde",
- "serde_json",
- "tray-icon",
- "wgpu",
- "windows 0.58.0",
- "windows-core 0.60.1",
- "wry",
 ]
 
 [[package]]

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rust-WPP, Live Wallpaper Engine</title>
+  <title>Auvela Wallpaper, Live Wallpaper Engine</title>
   <style>
     :root {
       --bg-canvas: #0E0F12;
@@ -752,9 +752,9 @@
   <div class="ambient-layer" aria-hidden="true"></div>
 
   <header class="topbar">
-    <button type="button" class="brand" id="brandHomeBtn" aria-label="Rust-WPP">
+    <button type="button" class="brand" id="brandHomeBtn" aria-label="Auvela Wallpaper">
       <img src="/assets/logo.png" alt="" width="30" height="30" class="brand-logo">
-      <span>Rust-WPP</span>
+      <span>Auvela Wallpaper</span>
     </button>
 
     <nav class="nav-tabs" aria-label="Main navigation">
@@ -780,7 +780,7 @@
 
   <main id="mainContent">
     <div class="state-box" role="status">
-      <h3>Loading Rust-WPP...</h3>
+      <h3>Loading Auvela Wallpaper...</h3>
       <p>Detecting monitors, GPU adapter, and local library.</p>
     </div>
   </main>
@@ -821,7 +821,7 @@
 
   <div class="drop-overlay" id="dropOverlay" hidden>
     <div>
-      <h2 id="dropTitle" style="margin:0; font-size:24px;">Drop files to import into Rust-WPP</h2>
+      <h2 id="dropTitle" style="margin:0; font-size:24px;">Drop files to import into Auvela Wallpaper</h2>
       <p id="dropSub" style="margin:8px 0 0; color:#B0B2BA;">Supports video, .gif, .html, .zip, .pkg, project.json, .wgsl, and images</p>
     </div>
   </div>
@@ -831,8 +831,8 @@
   <script>
     (() => {
     'use strict';
-    const __RWPP_API_TOKEN = "__RUST_WPP_SESSION_TOKEN__";
-    const __RWPP_PREVIEW_ORIGIN = "__RUST_WPP_PREVIEW_ORIGIN__";
+    const __AUVELA_API_TOKEN = "__AUVELA_SESSION_TOKEN__";
+    const __AUVELA_PREVIEW_ORIGIN = "__AUVELA_PREVIEW_ORIGIN__";
 
     const I18N = {
       en: {
@@ -849,7 +849,7 @@
         monitors_unit: 'monitors', mpv_active: 'Active', mpv_missing: 'Missing',
         mon_title: 'Monitors', mon_sub: 'Live Windows display layout and assigned wallpaper per screen.',
         mon_active_for: 'Active wallpaper for', mon_none: 'None (Windows default desktop)', mon_updated: 'Monitor wallpaper updated.',
-        set_title: 'Settings', set_sub: 'Saved to %APPDATA%\\Rust-WPP\\config.json and applied immediately.',
+        set_title: 'Settings', set_sub: 'Saved to %APPDATA%\\Auvela Wallpaper\\config.json and applied immediately.',
         sec_lang_sys: 'Language & system', lang_title: 'Interface language', lang_desc: 'Applies to Gallery UI, System Tray menu, and notices.',
         run_startup: 'Run at Windows startup', run_startup_desc: 'Starts minimized in tray and waits for Explorer shell before restoring wallpaper.',
         close_tray: 'Close to system tray', close_tray_desc: 'Tears down WebView2 completely on close (0 MB browser RAM) while keeping wallpaper active.',
@@ -891,7 +891,7 @@
         disc_downloading: 'Downloading...', disc_prev: 'Previous', disc_next: 'Next page', disc_loading: 'Fetching Wallhaven gallery...',
         drag_hint: 'Tip: Drag & drop .mp4, .gif, .html, .zip, .pkg, or images anywhere on this window',
         path_modal_title: 'Import from local path or URL', path_modal_label: 'Local path (video, .gif, .html, .zip, .pkg, project.json, .wgsl, image) or https:// URL',
-        cancel: 'Cancel', import_btn: 'Import', drop_title: 'Drop files to import into Rust-WPP',
+        cancel: 'Cancel', import_btn: 'Import', drop_title: 'Drop files to import into Auvela Wallpaper',
         drop_sub: 'Supports video, .gif, .html, .zip, .pkg, project.json, .wgsl, and images',
         toast_applied: 'applied to desktop.', toast_stopped: 'Desktop wallpaper stopped.', toast_saved: 'Settings saved.',
         toast_added: 'added to library.', toast_deleted: 'deleted permanently', toast_freed: 'freed',
@@ -919,7 +919,7 @@
         monitors_unit: 'monitor', mpv_active: 'Aktif', mpv_missing: 'Tidak ditemukan',
         mon_title: 'Monitor', mon_sub: 'Susunan nyata monitor Windows dan wallpaper yang terpasang di tiap layar.',
         mon_active_for: 'Wallpaper aktif untuk', mon_none: 'Tidak ada (Desktop bawaan Windows)', mon_updated: 'Wallpaper monitor diperbarui.',
-        set_title: 'Pengaturan', set_sub: 'Disimpan ke %APPDATA%\\Rust-WPP\\config.json dan langsung aktif.',
+        set_title: 'Pengaturan', set_sub: 'Disimpan ke %APPDATA%\\Auvela Wallpaper\\config.json dan langsung aktif.',
         sec_lang_sys: 'Bahasa & sistem', lang_title: 'Bahasa antarmuka', lang_desc: 'Berlaku untuk UI Galeri, menu System Tray, dan notifikasi.',
         run_startup: 'Jalankan saat Windows mulai', run_startup_desc: 'Berjalan di tray saat boot dan menunggu Explorer siap sebelum memulihkan wallpaper.',
         close_tray: 'Tutup ke system tray', close_tray_desc: 'Menghancurkan WebView2 saat jendela ditutup (0 MB RAM browser) sambil menjaga wallpaper tetap hidup.',
@@ -961,7 +961,7 @@
         disc_downloading: 'Mengunduh...', disc_prev: 'Sebelumnya', disc_next: 'Halaman berikut', disc_loading: 'Memuat galeri Wallhaven...',
         drag_hint: 'Tips: Seret & lepas file .mp4, .gif, .html, .zip, .pkg, atau gambar langsung ke jendela ini',
         path_modal_title: 'Impor dari path lokal atau URL', path_modal_label: 'Path lokal (video, .gif, .html, .zip, .pkg, project.json, .wgsl, gambar) atau URL https://',
-        cancel: 'Batal', import_btn: 'Impor', drop_title: 'Lepas file untuk impor ke Rust-WPP',
+        cancel: 'Batal', import_btn: 'Impor', drop_title: 'Lepas file untuk impor ke Auvela Wallpaper',
         drop_sub: 'Mendukung video, .gif, .html, .zip, .pkg, project.json, .wgsl, dan gambar',
         toast_applied: 'diterapkan ke desktop.', toast_stopped: 'Wallpaper desktop dihentikan.', toast_saved: 'Pengaturan disimpan.',
         toast_added: 'ditambahkan ke koleksi.', toast_deleted: 'dihapus permanen', toast_freed: 'dibebaskan',
@@ -989,7 +989,7 @@
         monitors_unit: '台显示器', mpv_active: '已就绪', mpv_missing: '未找到',
         mon_title: '显示器', mon_sub: '实时 Windows 多屏布局及各屏幕当前壁纸。',
         mon_active_for: '当前屏幕壁纸：', mon_none: '无（Windows 默认桌面）', mon_updated: '显示器壁纸已更新。',
-        set_title: '设置', set_sub: '保存到 %APPDATA%\\Rust-WPP\\config.json 并立即生效。',
+        set_title: '设置', set_sub: '保存到 %APPDATA%\\Auvela Wallpaper\\config.json 并立即生效。',
         sec_lang_sys: '语言与系统', lang_title: '界面语言', lang_desc: '应用于图库界面、系统托盘菜单及提示信息。',
         run_startup: '随 Windows 自动启动', run_startup_desc: '开机最小化至托盘，等待桌面外壳就绪后自动恢复壁纸。',
         close_tray: '关闭窗口至系统托盘', close_tray_desc: '关闭窗口时彻底释放 WebView2（0 MB 浏览器内存），同时保持壁纸运行。',
@@ -1031,7 +1031,7 @@
         disc_downloading: '正在下载...', disc_prev: '上一页', disc_next: '下一页', disc_loading: '正在加载 Wallhaven 图库...',
         drag_hint: '提示：可直接拖放 .mp4、.gif、.html、.zip、.pkg 或图片到此窗口导入',
         path_modal_title: '从本地路径或网址导入', path_modal_label: '本地路径（视频, .gif, .html, .zip, .pkg, project.json, .wgsl, 图片）或 https:// 网址',
-        cancel: '取消', import_btn: '导入', drop_title: '松开文件即可导入 Rust-WPP',
+        cancel: '取消', import_btn: '导入', drop_title: '松开文件即可导入 Auvela Wallpaper',
         drop_sub: '支持视频、.gif、.html、.zip、.pkg、project.json、.wgsl 和图片',
         toast_applied: '已应用到桌面。', toast_stopped: '桌面壁纸已停止。', toast_saved: '设置已保存。',
         toast_added: '已添加到图库。', toast_deleted: '已永久删除', toast_freed: '已释放',
@@ -1059,7 +1059,7 @@
         monitors_unit: 'monitör', mpv_active: 'Aktif', mpv_missing: 'Eksik',
         mon_title: 'Monitörler', mon_sub: 'Canlı Windows ekran düzeni ve her ekrandaki duvar kağıdı.',
         mon_active_for: 'Aktif duvar kağıdı:', mon_none: 'Yok (Windows varsayılanı)', mon_updated: 'Monitör duvar kağıdı güncellendi.',
-        set_title: 'Ayarlar', set_sub: '%APPDATA%\\Rust-WPP\\config.json içine kaydedilir ve hemen uygulanır.',
+        set_title: 'Ayarlar', set_sub: '%APPDATA%\\Auvela Wallpaper\\config.json içine kaydedilir ve hemen uygulanır.',
         sec_lang_sys: 'Dil & sistem', lang_title: 'Arayüz dili', lang_desc: 'Galeri arayüzü, Sistem Tepsisi menüsü ve bildirimlere uygulanır.',
         run_startup: 'Windows başlangıcında çalıştır', run_startup_desc: 'Tepside başlar ve duvar kağıdını geri yüklemeden önce Explorer kabuğunu bekler.',
         close_tray: 'Sistem tepsisine kapat', close_tray_desc: 'Pencere kapandığında WebView2 belleğini sıfırlar (0 MB) ve duvar kağıdını açık tutar.',
@@ -1101,7 +1101,7 @@
         disc_downloading: 'İndiriliyor...', disc_prev: 'Önceki', disc_next: 'Sonraki sayfa', disc_loading: 'Wallhaven galerisi yükleniyor...',
         drag_hint: 'İpucu: .mp4, .gif, .html, .zip, .pkg veya görsel dosyalarını doğrudan bu pencereye sürükleyip bırakın',
         path_modal_title: 'Yerel yol veya URL içe aktar', path_modal_label: 'Yerel yol (video, .gif, .html, .zip, .pkg, project.json, .wgsl, görsel) veya https:// URL',
-        cancel: 'İptal', import_btn: 'İçe aktar', drop_title: 'Rust-WPP içine aktarmak için bırakın',
+        cancel: 'İptal', import_btn: 'İçe aktar', drop_title: 'Auvela Wallpaper içine aktarmak için bırakın',
         drop_sub: 'Video, .gif, .html, .zip, .pkg, project.json, .wgsl ve görseller desteklenir',
         toast_applied: 'masaüstüne uygulandı.', toast_stopped: 'Masaüstü duvar kağıdı durduruldu.', toast_saved: 'Ayarlar kaydedildi.',
         toast_added: 'kütüphaneye eklendi.', toast_deleted: 'kalıcı olarak silindi', toast_freed: 'boşaltıldı',
@@ -1219,7 +1219,7 @@
     }
 
     async function api(url, payload) {
-      const headers = { 'X-RustWpp-Token': __RWPP_API_TOKEN };
+      const headers = { 'X-Auvela-Token': __AUVELA_API_TOKEN };
       const opts = payload !== undefined
         ? { method: 'POST', headers: Object.assign(headers, { 'Content-Type': 'application/json' }), body: JSON.stringify(payload) }
         : { method: 'GET', headers };
@@ -1237,7 +1237,7 @@
       if (item.source_path && item.source_path.startsWith('http://')) {
         return null;
       }
-      return `${__RWPP_PREVIEW_ORIGIN}/web-preview/${encodeURIComponent(item.id)}/__entry__`;
+      return `${__AUVELA_PREVIEW_ORIGIN}/web-preview/${encodeURIComponent(item.id)}/__entry__`;
     }
 
     function hasCustomWebThumb(item) {
@@ -1344,7 +1344,7 @@
       } catch (err) {
         mainContent.innerHTML = `
           <div class="state-box" role="alert">
-            <h3>Failed connecting to Rust-WPP</h3>
+            <h3>Failed connecting to Auvela Wallpaper</h3>
             <p>${escHtml(err.message)}</p>
             <button type="button" class="btn btn-secondary" id="retryConnectBtn">Retry</button>
           </div>

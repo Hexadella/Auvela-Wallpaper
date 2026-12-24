@@ -17,36 +17,36 @@ pub struct TrayHandles {
 fn tray_labels(lang: &str) -> (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str) {
     match lang {
         "id" => (
-            "Buka Galeri Rust-WPP",
+            "Buka Galeri Auvela Wallpaper",
             "Jeda / Putar Wallpaper",
             "Wallpaper Berikutnya",
             "Hentikan Wallpaper",
-            "Keluar Rust-WPP",
-            "Rust-WPP, Live Wallpaper Engine",
+            "Keluar Auvela Wallpaper",
+            "Auvela Wallpaper, Live Wallpaper Engine",
         ),
         "zh-CN" => (
-            "打开 Rust-WPP 图库",
+            "打开 Auvela Wallpaper 图库",
             "暂停 / 恢复壁纸",
             "下一张壁纸",
             "停止壁纸",
-            "退出 Rust-WPP",
-            "Rust-WPP 动态壁纸引擎",
+            "退出 Auvela Wallpaper",
+            "Auvela Wallpaper 动态壁纸引擎",
         ),
         "tr" => (
-            "Rust-WPP Galerisini Aç",
+            "Auvela Wallpaper Galerisini Aç",
             "Duvar Kağıdını Duraklat / Sürdür",
             "Sonraki Duvar Kağıdı",
             "Duvar Kağıdını Durdur",
-            "Rust-WPP'den Çık",
-            "Rust-WPP Canlı Duvar Kağıdı Motoru",
+            "Auvela Wallpaper'dan Çık",
+            "Auvela Wallpaper Canlı Duvar Kağıdı Motoru",
         ),
         _ => (
-            "Open Rust-WPP Gallery",
+            "Open Auvela Wallpaper Gallery",
             "Pause / Resume Wallpaper",
             "Next Wallpaper",
             "Stop Wallpaper",
-            "Quit Rust-WPP",
-            "Rust-WPP, Live Wallpaper Engine",
+            "Quit Auvela Wallpaper",
+            "Auvela Wallpaper, Live Wallpaper Engine",
         ),
     }
 }

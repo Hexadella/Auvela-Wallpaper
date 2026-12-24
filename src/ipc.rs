@@ -138,7 +138,7 @@ fn read_http_headers(
             hdrs.sec_fetch_dest = Some(val.to_ascii_lowercase());
         } else if key.eq_ignore_ascii_case("content-type") {
             hdrs.content_type = Some(val.to_string());
-        } else if key.eq_ignore_ascii_case("x-rustwpp-token") {
+        } else if key.eq_ignore_ascii_case("x-auvela-token") {
             if hdrs.token.is_some() {
                 return Err((400, "Duplicate token header"));
             }
@@ -688,7 +688,7 @@ fn handle_api_client(
         }
         ("POST", "/api/import/pick") => {
             let picked = rfd::FileDialog::new()
-                .set_title("Select Wallpaper File - Rust-WPP")
+                .set_title("Select Wallpaper File - Auvela Wallpaper")
                 .add_filter(
                     "All Wallpapers",
                     &[
@@ -796,7 +796,7 @@ fn reveal_item_in_explorer(shared: &Arc<Mutex<SharedState>>, id: &str) -> Result
     }
 }
 
-/// Strictly verifies a path is a direct child of Rust-WPP's owned vault before permanent deletion.
+/// Strictly verifies a path is a direct child of Auvela Wallpaper's owned vault before permanent deletion.
 fn is_safe_managed_dir(candidate: &Path) -> bool {
     let Ok(canon) = fs::canonicalize(candidate) else {
         return false;
@@ -1152,7 +1152,7 @@ fn copy_dir_recursive(
     Ok(())
 }
 
-/// Copies an imported media file or dedicated web folder into Rust-WPP's managed vault directory.
+/// Copies an imported media file or dedicated web folder into Auvela Wallpaper's managed vault directory.
 fn copy_into_vault(entry: &Path, kind: &WallpaperKind, vault_dir: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(vault_dir).map_err(|e| e.to_string())?;
     let file_name = entry
@@ -1214,7 +1214,7 @@ fn import_online_download(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
-    let tmp_dir = std::env::temp_dir().join("rust-wpp-dl");
+    let tmp_dir = std::env::temp_dir().join("auvela-wallpaper-dl");
     let safe_stem: String = custom_title
         .unwrap_or("online-wallpaper")
         .chars()
@@ -1970,8 +1970,8 @@ fn serve_ui_html(stream: &mut TcpStream, ctx: &ApiServerCtx) {
         Ok(raw) => {
             let preview_origin = format!("http://127.0.0.1:{}", ctx.preview_port);
             let rendered = raw
-                .replace("__RUST_WPP_SESSION_TOKEN__", &ctx.token)
-                .replace("__RUST_WPP_PREVIEW_ORIGIN__", &preview_origin);
+                .replace("__AUVELA_SESSION_TOKEN__", &ctx.token)
+                .replace("__AUVELA_PREVIEW_ORIGIN__", &preview_origin);
             let csp = format!(
                 "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-src {} https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
                 preview_origin
@@ -2194,7 +2194,7 @@ mod tests {
         let (st_evil, _, _) = send_http(
             api_port,
             &format!(
-                "GET /api/state HTTP/1.1\r\nHost: evil.example:{}\r\nX-RustWpp-Token: {}\r\n\r\n",
+                "GET /api/state HTTP/1.1\r\nHost: evil.example:{}\r\nX-Auvela-Token: {}\r\n\r\n",
                 api_port, token
             ),
         );
@@ -2203,7 +2203,7 @@ mod tests {
         let (st_localhost, _, _) = send_http(
             api_port,
             &format!(
-                "GET /api/state HTTP/1.1\r\nHost: localhost:{}\r\nX-RustWpp-Token: {}\r\n\r\n",
+                "GET /api/state HTTP/1.1\r\nHost: localhost:{}\r\nX-Auvela-Token: {}\r\n\r\n",
                 api_port, token
             ),
         );
@@ -2211,7 +2211,7 @@ mod tests {
 
         let (st_missing, _, _) = send_http(
             api_port,
-            &format!("GET /api/state HTTP/1.1\r\nX-RustWpp-Token: {}\r\n\r\n", token),
+            &format!("GET /api/state HTTP/1.1\r\nX-Auvela-Token: {}\r\n\r\n", token),
         );
         assert_eq!(st_missing, 403);
 
@@ -2242,7 +2242,7 @@ mod tests {
         let (st_bad_tok, _, _) = send_http(
             api_port,
             &format!(
-                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-RustWpp-Token: 00000000000000000000000000000000\r\n\r\n",
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Auvela-Token: 00000000000000000000000000000000\r\n\r\n",
                 api_port
             ),
         );
@@ -2252,7 +2252,7 @@ mod tests {
         let (st_xorig, _, _) = send_http(
             api_port,
             &format!(
-                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-RustWpp-Token: {}\r\n\r\n",
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-Auvela-Token: {}\r\n\r\n",
                 api_port, preview_port, token
             ),
         );
@@ -2262,7 +2262,7 @@ mod tests {
         let (st_site, _, _) = send_http(
             api_port,
             &format!(
-                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nSec-Fetch-Site: same-site\r\nX-RustWpp-Token: {}\r\n\r\n",
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nSec-Fetch-Site: same-site\r\nX-Auvela-Token: {}\r\n\r\n",
                 api_port, token
             ),
         );
@@ -2272,7 +2272,7 @@ mod tests {
         let (st_ct, _, _) = send_http(
             api_port,
             &format!(
-                "POST /api/pause HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-RustWpp-Token: {}\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\n{{}}",
+                "POST /api/pause HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-Auvela-Token: {}\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\n{{}}",
                 api_port, api_port, token
             ),
         );
@@ -2282,7 +2282,7 @@ mod tests {
         let (st_ok, head_ok, _) = send_http(
             api_port,
             &format!(
-                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nSec-Fetch-Site: same-origin\r\nX-RustWpp-Token: {}\r\n\r\n",
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nSec-Fetch-Site: same-origin\r\nX-Auvela-Token: {}\r\n\r\n",
                 api_port, api_port, token
             ),
         );
@@ -2311,7 +2311,7 @@ mod tests {
         let (st_prev_api, _, _) = send_http(
             preview_port,
             &format!(
-                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-RustWpp-Token: {}\r\n\r\n",
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Auvela-Token: {}\r\n\r\n",
                 preview_port, token
             ),
         );
@@ -2383,7 +2383,7 @@ mod tests {
         let (st_http_rej, _, _) = send_http(
             api_port,
             &format!(
-                "POST /api/import/path HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-RustWpp-Token: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                "POST /api/import/path HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-Auvela-Token: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
                 api_port,
                 api_port,
                 token,

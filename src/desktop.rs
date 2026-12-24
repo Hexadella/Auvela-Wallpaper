@@ -502,7 +502,7 @@ impl EmbeddedHost {
     ) -> Result<Self, String> {
         let target = find_desktop_target()?;
         let id = NEXT_CLASS_ID.fetch_add(1, Ordering::Relaxed);
-        let class_name: Vec<u16> = format!("RustWppWallpaper_{}\0", id)
+        let class_name: Vec<u16> = format!("AuvelaWallpaper_{}\0", id)
             .encode_utf16()
             .collect();
 
@@ -538,7 +538,7 @@ impl EmbeddedHost {
             let hwnd = match CreateWindowExW(
                 WINDOW_EX_STYLE(ex_flags),
                 PCWSTR(class_name.as_ptr()),
-                w!("Rust-WPP Surface"),
+                w!("Auvela Wallpaper Surface"),
                 WINDOW_STYLE(base_style),
                 x,
                 y,

@@ -1,8 +1,8 @@
 [package]
-name = "rust-wpp"
-version = "1.0.0"
+name = "auvela-wallpaper"
+version = "1.1.0"
 edition = "2021"
-description = "Lightweight live wallpaper engine for Windows 10/11 written in Rust"
+description = "Auvela Wallpaper - Lightweight live wallpaper engine for Windows 10/11 written in Rust"
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }

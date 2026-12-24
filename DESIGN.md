@@ -1,4 +1,4 @@
-# Rust-WPP Design System (v2: Cinematic Ambient Gallery)
+# Auvela Wallpaper Design System (v2: Cinematic Ambient Gallery)
 
 > Reading this as: desktop live wallpaper gallery for Windows 11 users, in an ambient cinematic darkroom language inspired by Apple TV / macOS Sequoia Aerial Gallery and Backdrop, dial `ENERGY 3 / RHYTHM 3 / MOTION 2`.
 
@@ -9,7 +9,7 @@ v1 terasa terlalu kaku karena 3 kolom sempit dan `<canvas>` garis prosedural sed
 - **Artwork menjadi bintang utama:** Tidak ada jepitan sidebar tebal + inspector permanen. Navigasi diringkas menjadi **floating top bar** tipis sehingga panggung hero dan grid 16:9 bernapas lega di seluruh lebar jendela.
 - **Ambient Backdrop Adaptif (R-01, tujuan nyata):** Latar jendela menyerap rona warna hangat/dingin yang sangat lembut dari wallpaper yang sedang dipilih (seperti mode ambient TV modern), sehingga antarmuka terasa hidup dan menyatu dengan karya yang dipratinjau.
 - **Slide-Over Detail Sheet:** Panel detail muncul halus dari kanan *hanya saat dibutuhkan* (klik `Atur & Detail`), menjaga tampilan utama tetap bersih, lapang, dan fokus pada visual.
-- **Nama & identitas:** Wordmark teks `Rust-WPP` dengan aksen **Burnt Rust / Copper** (`#E06D3E` dark / `#B3461C` light).
+- **Nama & identitas:** Wordmark teks `Auvela Wallpaper` dengan aksen **Burnt Rust / Copper** (`#E06D3E` dark / `#B3461C` light).
 
 ## 2. Color Tokens (WCAG 2.1 AA Verified)
 

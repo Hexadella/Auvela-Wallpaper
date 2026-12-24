@@ -96,7 +96,7 @@ fn init_wgpu_device(
 
     let (device, queue) = pollster::block_on(adapter.request_device(
         &wgpu::DeviceDescriptor {
-            label: Some("rust-wpp-device"),
+            label: Some("auvela-wallpaper-device"),
             required_features: wgpu::Features::empty(),
             // Preserve adapter max texture resolution (up to 16384px) so 2K/4K/8K images never hit the 2048px downlevel cap.
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),

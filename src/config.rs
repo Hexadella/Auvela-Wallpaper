@@ -2,6 +2,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Once;
+
+const APP_DATA_DIR_NAME: &str = "Auvela Wallpaper";
+const LEGACY_APP_DATA_DIR_NAME: &str = "Rust-WPP";
+const STARTUP_REG_VALUE_NAME: &str = "Auvela Wallpaper";
+const LEGACY_STARTUP_REG_VALUE_NAME: &str = "Rust-WPP";
+static LEGACY_MIGRATION_ONCE: Once = Once::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -228,16 +235,141 @@ pub struct AppConfig {
     pub items: Vec<WallpaperItem>,
 }
 
+fn copy_dir_non_destructive(src: &Path, dst: &Path, remaining_files: &mut usize) {
+    if *remaining_files == 0 {
+        return;
+    }
+    let Ok(meta) = fs::symlink_metadata(src) else {
+        return;
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return;
+    }
+    if fs::create_dir_all(dst).is_err() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(src) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if *remaining_files == 0 {
+            break;
+        }
+        let path = entry.path();
+        let Ok(e_meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if e_meta.file_type().is_symlink() {
+            continue;
+        }
+        let target = dst.join(entry.file_name());
+        if e_meta.is_dir() {
+            copy_dir_non_destructive(&path, &target, remaining_files);
+        } else if e_meta.is_file() {
+            *remaining_files = remaining_files.saturating_sub(1);
+            if !target.exists() {
+                let _ = fs::copy(&path, &target);
+            }
+        }
+    }
+}
+
+fn rewrite_path_prefix_ci(raw_path: &str, old_root: &Path, new_root: &Path) -> String {
+    let old_norm = old_root
+        .to_string_lossy()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_string();
+    if old_norm.is_empty() {
+        return raw_path.to_string();
+    }
+    let candidate_norm = raw_path.replace('/', "\\");
+    let old_lower = old_norm.to_ascii_lowercase();
+    let cand_lower = candidate_norm.to_ascii_lowercase();
+    if cand_lower == old_lower {
+        return new_root.to_string_lossy().into_owned();
+    }
+    if let Some(rest) = candidate_norm.get(old_norm.len()..) {
+        if cand_lower.starts_with(&old_lower) && rest.starts_with('\\') {
+            let new_norm = new_root
+                .to_string_lossy()
+                .replace('/', "\\")
+                .trim_end_matches('\\')
+                .to_string();
+            return format!("{}{}", new_norm, rest);
+        }
+    }
+    raw_path.to_string()
+}
+
+/// Safely migrates v1.0.0 (%APPDATA%\Rust-WPP) config, thumbnails, and managed library
+/// into %APPDATA%\Auvela Wallpaper once without deleting the legacy backup or creating duplicates.
+fn migrate_legacy_appdata_dir(legacy_dir: &Path, new_dir: &Path) -> bool {
+    let new_cfg_path = new_dir.join("config.json");
+    let legacy_cfg_path = legacy_dir.join("config.json");
+    if new_cfg_path.is_file() || !legacy_cfg_path.is_file() {
+        return false;
+    }
+    if fs::create_dir_all(new_dir).is_err() {
+        return false;
+    }
+
+    let mut budget = 16_384usize;
+    for sub in ["thumbs", "library", "web"] {
+        let src_sub = legacy_dir.join(sub);
+        if src_sub.is_dir() {
+            copy_dir_non_destructive(&src_sub, &new_dir.join(sub), &mut budget);
+        }
+    }
+
+    match fs::read_to_string(&legacy_cfg_path) {
+        Ok(raw) => match serde_json::from_str::<AppConfig>(&raw) {
+            Ok(mut cfg) => {
+                for item in &mut cfg.items {
+                    item.source_path =
+                        rewrite_path_prefix_ci(&item.source_path, legacy_dir, new_dir);
+                    if let Some(ref mdir) = item.managed_dir {
+                        item.managed_dir =
+                            Some(rewrite_path_prefix_ci(mdir, legacy_dir, new_dir));
+                    }
+                }
+                if let Ok(data) = serde_json::to_string_pretty(&cfg) {
+                    let tmp = new_dir.join("config.json.tmp");
+                    if fs::write(&tmp, data).is_ok() {
+                        fs::rename(&tmp, &new_cfg_path)
+                            .or_else(|_| {
+                                let res = fs::copy(&tmp, &new_cfg_path).map(|_| ());
+                                let _ = fs::remove_file(&tmp);
+                                res
+                            })
+                            .is_ok()
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+            Err(_) => fs::copy(&legacy_cfg_path, &new_cfg_path).is_ok(),
+        },
+        Err(_) => false,
+    }
+}
+
 pub fn app_data_dir() -> PathBuf {
     let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-    let dir = base.join("Rust-WPP");
+    let dir = base.join(APP_DATA_DIR_NAME);
+    let legacy = base.join(LEGACY_APP_DATA_DIR_NAME);
+    LEGACY_MIGRATION_ONCE.call_once(|| {
+        let _ = migrate_legacy_appdata_dir(&legacy, &dir);
+    });
     if !dir.join("thumbs").exists() {
         let _ = fs::create_dir_all(dir.join("thumbs"));
     }
     dir
 }
 
-/// Managed vault directory inside the app folder (<exe_dir>\library), falling back to %APPDATA%\Rust-WPP\library.
+/// Managed vault directory inside the app folder (<exe_dir>\library), falling back to %APPDATA%\Auvela Wallpaper\library.
 pub fn library_storage_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
@@ -457,10 +589,23 @@ pub fn load_config(root: &Path) -> AppConfig {
     if let Ok(raw) = fs::read_to_string(&path) {
         if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&raw) {
             if !cfg.items.is_empty() {
+                let defaults = default_config(root);
+                let default_paths: HashMap<String, String> = defaults
+                    .items
+                    .into_iter()
+                    .map(|it| (it.id, it.source_path))
+                    .collect();
                 let legacy_web_root = app_data_dir().join("web");
+                let mut repaired = false;
                 for item in &mut cfg.items {
                     if BUILTIN_IDS.contains(&item.id.as_str()) {
                         item.builtin = true;
+                        if !Path::new(&item.source_path).exists() {
+                            if let Some(fresh_path) = default_paths.get(&item.id) {
+                                item.source_path = fresh_path.clone();
+                                repaired = true;
+                            }
+                        }
                     }
                     if item.managed_dir.is_none() && !item.builtin {
                         let legacy_dir = legacy_web_root.join(&item.id);
@@ -468,6 +613,9 @@ pub fn load_config(root: &Path) -> AppConfig {
                             item.managed_dir = Some(legacy_dir.to_string_lossy().into_owned());
                         }
                     }
+                }
+                if repaired {
+                    let _ = save_config(&cfg);
                 }
                 return cfg;
             }
@@ -505,7 +653,12 @@ pub fn set_windows_startup(enable: bool) -> Result<(), String> {
         "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run\0"
             .encode_utf16()
             .collect();
-    let val_name: Vec<u16> = "Rust-WPP\0".encode_utf16().collect();
+    let val_name: Vec<u16> = format!("{}\0", STARTUP_REG_VALUE_NAME)
+        .encode_utf16()
+        .collect();
+    let legacy_val_name: Vec<u16> = format!("{}\0", LEGACY_STARTUP_REG_VALUE_NAME)
+        .encode_utf16()
+        .collect();
 
     // SAFETY: All wide strings are NUL-terminated UTF-16 buffers outliving the Win32 registry calls,
     // and every opened HKEY is closed via RegCloseKey before returning.
@@ -521,6 +674,9 @@ pub fn set_windows_startup(enable: bool) -> Result<(), String> {
         if res.is_err() {
             return Err(format!("Failed to open Run key: {:?}", res));
         }
+
+        // Always remove legacy v1.0.0 "Rust-WPP" startup entry to prevent duplicate launches.
+        let _ = RegDeleteValueW(hkey, PCWSTR(legacy_val_name.as_ptr()));
 
         let result = if enable {
             let exe = std::env::current_exe()
@@ -540,7 +696,8 @@ pub fn set_windows_startup(enable: bool) -> Result<(), String> {
             return Err(format!("Failed to write startup entry: {:?}", result));
         }
 
-        // Clear any Task Manager StartupApproved disabled override when enabling startup.
+        // Clear any Task Manager StartupApproved disabled override when enabling startup,
+        // and remove legacy "Rust-WPP" override entry.
         let mut h_app = HKEY::default();
         if RegCreateKeyExW(
             HKEY_CURRENT_USER,
@@ -555,6 +712,7 @@ pub fn set_windows_startup(enable: bool) -> Result<(), String> {
         )
         .is_ok()
         {
+            let _ = RegDeleteValueW(h_app, PCWSTR(legacy_val_name.as_ptr()));
             if enable {
                 let enabled_blob: [u8; 12] = [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
                 let _ = RegSetValueExW(
@@ -582,7 +740,13 @@ pub fn sync_startup_registry_if_enabled(cfg: &AppConfig) {
 
 #[cfg(test)]
 mod tests {
-    use super::Settings;
+    use super::{
+        default_config, migrate_legacy_appdata_dir, rewrite_path_prefix_ci, AppConfig, FitMode,
+        Settings, WallpaperItem, WallpaperKind,
+    };
+    use std::fs;
+    use std::path::Path;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn web_keyboard_input_defaults_to_disabled_for_privacy() {
@@ -593,5 +757,123 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&defaults).expect("serialize"))
                 .expect("deserialize");
         assert!(!parsed.web_keyboard_input);
+    }
+
+    #[test]
+    fn legacy_v1_appdata_migrates_config_thumbs_and_library_idempotently() {
+        let base = std::env::temp_dir().join(format!(
+            "auvela-migrate-test-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let legacy = base.join("Rust-WPP");
+        let new_dir = base.join("Auvela Wallpaper");
+        fs::create_dir_all(legacy.join("thumbs")).expect("create legacy thumbs");
+        fs::create_dir_all(legacy.join("library").join("local-1")).expect("create legacy lib");
+        fs::write(legacy.join("thumbs").join("local-1.jpg"), b"thumb-bytes").expect("write thumb");
+        fs::write(
+            legacy.join("library").join("local-1").join("clip.mp4"),
+            b"video-bytes",
+        )
+        .expect("write video");
+
+        let mut cfg = default_config(&base);
+        cfg.settings.run_startup = true;
+        cfg.settings.language = "id".into();
+        cfg.assignments.insert("mon-1".into(), "local-1".into());
+        cfg.items.insert(
+            0,
+            WallpaperItem {
+                id: "local-1".into(),
+                title: "My Video".into(),
+                desc: "Imported in v1.0.0".into(),
+                kind: WallpaperKind::Video,
+                source_path: legacy
+                    .join("library")
+                    .join("local-1")
+                    .join("clip.mp4")
+                    .to_string_lossy()
+                    .into_owned(),
+                thumb: "/thumbs/local-1.jpg".into(),
+                res: "1080p".into(),
+                res_rank: 3,
+                fps: 60,
+                ratio: "16:9".into(),
+                added_order: 10,
+                fav: true,
+                fit: FitMode::Cover,
+                speed: 1.0,
+                volume: 0,
+                ambient_a: "rgba(0,0,0,0)".into(),
+                ambient_b: "rgba(0,0,0,0)".into(),
+                managed_dir: Some(
+                    legacy
+                        .join("library")
+                        .join("local-1")
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
+                builtin: false,
+            },
+        );
+        fs::write(
+            legacy.join("config.json"),
+            serde_json::to_string_pretty(&cfg).expect("serialize legacy"),
+        )
+        .expect("write legacy config");
+
+        assert!(migrate_legacy_appdata_dir(&legacy, &new_dir));
+        // Second call must be idempotent no-op.
+        assert!(!migrate_legacy_appdata_dir(&legacy, &new_dir));
+
+        // Legacy backup stays intact.
+        assert!(legacy.join("config.json").is_file());
+        // New files exist.
+        assert_eq!(
+            fs::read(new_dir.join("thumbs").join("local-1.jpg")).expect("new thumb"),
+            b"thumb-bytes"
+        );
+        assert_eq!(
+            fs::read(new_dir.join("library").join("local-1").join("clip.mp4")).expect("new vid"),
+            b"video-bytes"
+        );
+
+        let migrated: AppConfig = serde_json::from_str(
+            &fs::read_to_string(new_dir.join("config.json")).expect("read new config"),
+        )
+        .expect("parse migrated config");
+        assert!(migrated.settings.run_startup);
+        assert_eq!(migrated.settings.language, "id");
+        assert_eq!(migrated.assignments.get("mon-1").map(String::as_str), Some("local-1"));
+        assert_eq!(migrated.items.len(), cfg.items.len());
+
+        let item = migrated
+            .items
+            .iter()
+            .find(|i| i.id == "local-1")
+            .expect("migrated item");
+        assert_eq!(
+            Path::new(&item.source_path),
+            new_dir.join("library").join("local-1").join("clip.mp4")
+        );
+        assert_eq!(
+            item.managed_dir.as_deref().map(Path::new),
+            Some(new_dir.join("library").join("local-1").as_path())
+        );
+
+        // Prefix rewrite must not corrupt sibling directories with shared prefix.
+        let sibling = r"C:\Users\Test\AppData\Roaming\Rust-WPP-Backup\a.mp4";
+        assert_eq!(
+            rewrite_path_prefix_ci(
+                sibling,
+                Path::new(r"C:\Users\Test\AppData\Roaming\Rust-WPP"),
+                Path::new(r"C:\Users\Test\AppData\Roaming\Auvela Wallpaper"),
+            ),
+            sibling
+        );
+
+        let _ = fs::remove_dir_all(&base);
     }
 }
