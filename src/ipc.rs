@@ -1247,6 +1247,50 @@ fn is_animated_webp(path: &Path) -> bool {
     buf[..n].windows(4).any(|w| w == b"ANIM")
 }
 
+fn resolve_safe_project_file(project_dir: &Path, rel_file: &str) -> Result<PathBuf, String> {
+    use std::path::Component;
+
+    let trimmed = rel_file.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || trimmed.contains(':')
+        || trimmed.contains('\0')
+    {
+        return Err("Path 'file' di project.json tidak valid atau tidak diizinkan.".into());
+    }
+
+    let rel_path = Path::new(trimmed);
+    if rel_path.is_absolute() {
+        return Err("Path 'file' di project.json tidak boleh absolut.".into());
+    }
+
+    let mut clean_rel = PathBuf::new();
+    for comp in rel_path.components() {
+        match comp {
+            Component::Normal(part) => clean_rel.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err("Path 'file' di project.json keluar dari folder proyek.".into());
+            }
+        }
+    }
+    if clean_rel.as_os_str().is_empty() {
+        return Err("Path 'file' di project.json kosong.".into());
+    }
+
+    let canon_root = fs::canonicalize(project_dir)
+        .map_err(|_| "Folder project.json tidak valid.".to_string())?;
+    let candidate = canon_root.join(&clean_rel);
+    let canon_target = fs::canonicalize(&candidate)
+        .map_err(|_| "File target di project.json tidak ditemukan.".to_string())?;
+
+    if !canon_target.starts_with(&canon_root) || !canon_target.is_file() {
+        return Err("File target di project.json berada di luar folder proyek.".into());
+    }
+    Ok(canon_target)
+}
+
 fn register_local_file(
     shared: &Arc<Mutex<SharedState>>,
     raw_path: &Path,
@@ -1294,10 +1338,8 @@ fn register_local_file(
             .get("file")
             .and_then(|v| v.as_str())
             .ok_or_else(|| "project.json tidak memiliki field 'file'.".to_string())?;
-        path = path.parent().unwrap_or_else(|| Path::new(".")).join(rel_file);
-        if !path.is_file() {
-            return Err(format!("File target di project.json tidak ditemukan: {}", path.display()));
-        }
+        let project_dir = path.parent().unwrap_or_else(|| Path::new("."));
+        path = resolve_safe_project_file(project_dir, rel_file)?;
     } else if initial_ext == "zip" {
         fs::create_dir_all(&vault_dir).map_err(|e| e.to_string())?;
         let ok = Command::new("tar.exe")
@@ -2082,5 +2124,52 @@ mod tests {
         assert!(!body_ui.contains("allow-same-origin"));
 
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn project_json_file_field_blocks_traversal_absolute_and_unc() {
+        let base = std::env::temp_dir().join(format!(
+            "rwpp-test-proj-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let proj_dir = base.join("my-wallpaper");
+        let sub_dir = proj_dir.join("scene");
+        fs::create_dir_all(&sub_dir).expect("create project dirs");
+        let inside_root = proj_dir.join("index.html");
+        let inside_sub = sub_dir.join("main.html");
+        let outside = base.join("secret.html");
+        fs::write(&inside_root, "<h1>ok</h1>").expect("write root html");
+        fs::write(&inside_sub, "<h1>sub ok</h1>").expect("write sub html");
+        fs::write(&outside, "<h1>outside</h1>").expect("write outside html");
+
+        // Valid relative paths inside project_dir succeed
+        let ok1 = resolve_safe_project_file(&proj_dir, "index.html").expect("valid root file");
+        assert_eq!(ok1, fs::canonicalize(&inside_root).unwrap());
+        let ok2 =
+            resolve_safe_project_file(&proj_dir, "./scene/main.html").expect("valid nested file");
+        assert_eq!(ok2, fs::canonicalize(&inside_sub).unwrap());
+
+        // Traversal blocked
+        assert!(resolve_safe_project_file(&proj_dir, "..\\secret.html").is_err());
+        assert!(resolve_safe_project_file(&proj_dir, "../secret.html").is_err());
+        assert!(resolve_safe_project_file(&proj_dir, "scene/../../secret.html").is_err());
+
+        // Absolute Windows & root paths blocked
+        assert!(resolve_safe_project_file(&proj_dir, &outside.to_string_lossy()).is_err());
+        assert!(resolve_safe_project_file(&proj_dir, r"C:\Windows\win.ini").is_err());
+        assert!(resolve_safe_project_file(&proj_dir, "/Windows/win.ini").is_err());
+
+        // UNC SMB path blocked before touching filesystem
+        assert!(resolve_safe_project_file(&proj_dir, r"\\attacker.invalid\share\scene.mp4").is_err());
+
+        // Empty / NUL / directory target blocked
+        assert!(resolve_safe_project_file(&proj_dir, "").is_err());
+        assert!(resolve_safe_project_file(&proj_dir, "scene").is_err());
+        assert!(resolve_safe_project_file(&proj_dir, "index.html\0.txt").is_err());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }
