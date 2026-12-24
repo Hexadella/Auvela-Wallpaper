@@ -684,7 +684,10 @@ fn handle_api_client(
         ("POST", "/api/import/path") => {
             if let Ok(req) = serde_json::from_slice::<ImportPathReq>(&body) {
                 let raw = req.path.trim().trim_matches('"');
-                let res = if raw.starts_with("http://") || raw.starts_with("https://") {
+                let lower = raw.to_ascii_lowercase();
+                let res = if lower.starts_with("http://") {
+                    Err("Hanya URL https:// yang diizinkan (http:// tidak didukung).".into())
+                } else if lower.starts_with("https://") {
                     register_remote_url(&shared, raw)
                 } else {
                     register_local_file(&shared, &PathBuf::from(raw))
@@ -958,17 +961,21 @@ fn register_remote_url(
     shared: &Arc<Mutex<SharedState>>,
     url: &str,
 ) -> Result<WallpaperItem, String> {
+    if !url.to_ascii_lowercase().starts_with("https://")
+        || url.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("Hanya URL https:// yang valid yang diizinkan.".into());
+    }
+    let after_scheme = &url[8..];
+    let host = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    if host.is_empty() || host.contains('@') || host.contains('\\') {
+        return Err("Host URL https:// tidak valid.".into());
+    }
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
     let id = format!("web-{}", stamp);
-    let host = url
-        .trim_start_matches("https://")
-        .trim_start_matches("http://")
-        .split('/')
-        .next()
-        .unwrap_or("Web Wallpaper");
 
     let vault_dir = library_storage_dir().join(&id);
     fs::create_dir_all(&vault_dir).map_err(|e| e.to_string())?;
@@ -1722,7 +1729,7 @@ fn serve_ui_html(stream: &mut TcpStream, ctx: &ApiServerCtx) {
                 .replace("__RUST_WPP_SESSION_TOKEN__", &ctx.token)
                 .replace("__RUST_WPP_PREVIEW_ORIGIN__", &preview_origin);
             let csp = format!(
-                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-src {} https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-src {} https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
                 preview_origin
             );
             send_raw_with_headers(
@@ -2119,9 +2126,25 @@ mod tests {
         assert_eq!(st_ui_ok, 200);
         assert!(head_ui.contains("X-Frame-Options: DENY"));
         assert!(head_ui.contains("Content-Security-Policy:"));
+        assert!(!head_ui.contains("https: http:"));
         assert!(body_ui.contains(&token));
         assert!(body_ui.contains(&format!("http://127.0.0.1:{}", preview_port)));
         assert!(!body_ui.contains("allow-same-origin"));
+
+        // Plaintext http:// remote URL import is rejected with 400
+        let http_body = r#"{"path":"http://insecure.example/wallpaper.html"}"#;
+        let (st_http_rej, _, _) = send_http(
+            api_port,
+            &format!(
+                "POST /api/import/path HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: http://127.0.0.1:{}\r\nX-RustWpp-Token: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                api_port,
+                api_port,
+                token,
+                http_body.len(),
+                http_body
+            ),
+        );
+        assert_eq!(st_http_rej, 400);
 
         let _ = fs::remove_dir_all(&tmp_dir);
     }

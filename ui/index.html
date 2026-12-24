@@ -1224,8 +1224,11 @@
 
     function webPreviewUrl(item) {
       if (!item || item.type !== 'web') return null;
-      if (item.source_path && (item.source_path.startsWith('http://') || item.source_path.startsWith('https://'))) {
+      if (item.source_path && item.source_path.startsWith('https://')) {
         return item.source_path;
+      }
+      if (item.source_path && item.source_path.startsWith('http://')) {
+        return null;
       }
       return `${__RWPP_PREVIEW_ORIGIN}/web-preview/${encodeURIComponent(item.id)}/__entry__`;
     }
@@ -1243,8 +1246,9 @@
 
     function renderCompactMedia(item) {
       if (!item) return '';
-      if (item.type === 'web' && !hasCustomWebThumb(item)) {
-        return `<iframe class="card-web-frame" src="${escHtml(webPreviewUrl(item))}" title="${escHtml(itemTitle(item))}" sandbox="allow-scripts" loading="lazy"></iframe>`;
+      const wpUrl = webPreviewUrl(item);
+      if (item.type === 'web' && wpUrl && !hasCustomWebThumb(item)) {
+        return `<iframe class="card-web-frame" src="${escHtml(wpUrl)}" title="${escHtml(itemTitle(item))}" sandbox="allow-scripts" loading="lazy"></iframe>`;
       }
       return `<img src="${escHtml(cardThumbUrl(item.thumb))}" alt="${escHtml(itemTitle(item))}" width="480" height="270" loading="lazy">`;
     }
@@ -1367,9 +1371,10 @@
       if (paused) statusLabel = ui.backend.pause_reason || t('paused_manual');
       else if (heroBadge) statusLabel = `${t('active_on')} ${heroBadge}${ui.backend.smart_muted ? ' (' + t('smart_muted') + ')' : ''}`;
 
+      const heroWpUrl = hero ? webPreviewUrl(hero) : null;
       const heroMediaHtml = hero
-        ? (hero.type === 'web'
-            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="${escHtml(webPreviewUrl(hero))}" title="${escHtml(itemTitle(hero))}" sandbox="allow-scripts"></iframe>`
+        ? (hero.type === 'web' && heroWpUrl
+            ? `<iframe class="hero-web-frame" id="heroWebFrame" src="${escHtml(heroWpUrl)}" title="${escHtml(itemTitle(hero))}" sandbox="allow-scripts"></iframe>`
             : `<img class="hero-img" src="${escHtml(hero.thumb)}" alt="${escHtml(itemTitle(hero))}" width="1600" height="900" fetchpriority="high">`)
         : '';
 
@@ -2139,8 +2144,9 @@
       const isManaged = !!item.managed_dir;
       const title = itemTitle(item);
 
-      const sheetPreviewHtml = item.type === 'web'
-        ? `<iframe src="${escHtml(webPreviewUrl(item))}" title="${escHtml(title)}" style="width:100%;height:100%;border:0;pointer-events:none;" sandbox="allow-scripts"></iframe>`
+      const sheetWpUrl = webPreviewUrl(item);
+      const sheetPreviewHtml = item.type === 'web' && sheetWpUrl
+        ? `<iframe src="${escHtml(sheetWpUrl)}" title="${escHtml(title)}" style="width:100%;height:100%;border:0;pointer-events:none;" sandbox="allow-scripts"></iframe>`
         : `<img src="${escHtml(item.thumb)}" alt="${escHtml(title)}">`;
 
       const storageHtml = `

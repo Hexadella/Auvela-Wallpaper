@@ -94,6 +94,41 @@ pub fn mime_for_path(path: &Path) -> &'static str {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{
+        extract_https_origin, is_allowed_local_wallpaper_nav, is_allowed_remote_wallpaper_nav,
+    };
+
+    #[test]
+    fn local_wallpaper_navigation_allows_only_rustwpp_localhost() {
+        assert!(is_allowed_local_wallpaper_nav("https://rustwpp.localhost/index.html"));
+        assert!(is_allowed_local_wallpaper_nav("https://RUSTWPP.LOCALHOST/app.js"));
+
+        assert!(!is_allowed_local_wallpaper_nav("http://rustwpp.localhost/index.html"));
+        assert!(!is_allowed_local_wallpaper_nav("https://rustwpp.localhost.evil.com/"));
+        assert!(!is_allowed_local_wallpaper_nav("https://rustwpp.localhost@evil.com/"));
+        assert!(!is_allowed_local_wallpaper_nav("https://evil.example/"));
+        assert!(!is_allowed_local_wallpaper_nav("file:///C:/Windows/win.ini"));
+        assert!(!is_allowed_local_wallpaper_nav("javascript:alert(1)"));
+    }
+
+    #[test]
+    fn remote_wallpaper_navigation_locks_to_initial_https_origin() {
+        let origin = extract_https_origin("https://shader.example.com/scene/1?x=1")
+            .expect("valid https origin");
+        assert_eq!(origin, "https://shader.example.com");
+
+        assert!(is_allowed_remote_wallpaper_nav("https://shader.example.com/assets/a.html", &origin));
+        assert!(!is_allowed_remote_wallpaper_nav("http://shader.example.com/scene/1", &origin));
+        assert!(!is_allowed_remote_wallpaper_nav("https://shader.example.com.evil.com/", &origin));
+        assert!(!is_allowed_remote_wallpaper_nav("https://other.example.com/", &origin));
+        assert!(!is_allowed_remote_wallpaper_nav("file:///C:/test.html", &origin));
+        assert!(extract_https_origin("http://insecure.example.com/").is_none());
+        assert!(extract_https_origin("https://user@evil.example/").is_none());
+    }
+}
+
 pub fn percent_decode(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -296,6 +331,37 @@ impl InputForwardState {
 
 /// Hosts an HTML file, unpacked web folder, or live URL behind desktop icons via WebView2.
 #[allow(clippy::too_many_arguments)]
+fn extract_https_origin(url: &str) -> Option<String> {
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let rest = if url.len() >= 8 && url[..8].eq_ignore_ascii_case("https://") {
+        &url[8..]
+    } else {
+        return None;
+    };
+    let authority = match rest.find(['/', '?', '#']) {
+        Some(idx) => &rest[..idx],
+        None => rest,
+    };
+    if authority.is_empty() || authority.contains('@') || authority.contains('\\') {
+        return None;
+    }
+    Some(format!("https://{}", authority.to_ascii_lowercase()))
+}
+
+fn is_allowed_local_wallpaper_nav(nav_url: &str) -> bool {
+    extract_https_origin(nav_url)
+        .map(|o| o == "https://rustwpp.localhost")
+        .unwrap_or(false)
+}
+
+fn is_allowed_remote_wallpaper_nav(nav_url: &str, expected_origin: &str) -> bool {
+    extract_https_origin(nav_url)
+        .map(|o| o == expected_origin)
+        .unwrap_or(false)
+}
+
 pub fn run_web_loop(
     host: &EmbeddedHost,
     mon_x: i32,
@@ -324,14 +390,24 @@ pub fn run_web_loop(
         let _ = fs::create_dir_all(&data_dir);
         let mut web_context = WebContext::new(Some(data_dir));
 
-        let is_remote = source.starts_with("http://") || source.starts_with("https://");
+        let lower_source = source.to_ascii_lowercase();
+        if lower_source.starts_with("http://") {
+            return Err("Hanya URL https:// yang diizinkan untuk wallpaper web.".into());
+        }
+        let is_remote = lower_source.starts_with("https://");
 
         let webview = if is_remote {
+            let allowed_origin = extract_https_origin(&source)
+                .ok_or_else(|| "URL wallpaper https:// tidak valid.".to_string())?;
             WebViewBuilder::with_web_context(&mut web_context)
                 .with_bounds(bounds)
                 .with_background_color((0, 0, 0, 255))
                 .with_autoplay(true)
                 .with_additional_browser_args(WEB_WALLPAPER_ARGS)
+                .with_navigation_handler(move |nav_url| {
+                    is_allowed_remote_wallpaper_nav(&nav_url, &allowed_origin)
+                })
+                .with_new_window_req_handler(|_| false)
                 .with_url(&source)
                 .build_as_child(&wrapper)
                 .map_err(|e| format!("WebView2 URL gagal: {}", e))?
@@ -357,6 +433,8 @@ pub fn run_web_loop(
                 .with_autoplay(true)
                 .with_https_scheme(true)
                 .with_additional_browser_args(WEB_WALLPAPER_ARGS)
+                .with_navigation_handler(|nav_url| is_allowed_local_wallpaper_nav(&nav_url))
+                .with_new_window_req_handler(|_| false)
                 .with_custom_protocol("rustwpp".to_string(), move |_id, req| {
                     let raw = req.uri().path().trim_start_matches('/');
                     let decoded = percent_decode(raw);
@@ -384,7 +462,7 @@ pub fn run_web_loop(
                         Ok(bytes) => Response::builder()
                             .status(200)
                             .header("Content-Type", mime_for_path(&disk_path))
-                            .header("Access-Control-Allow-Origin", "*")
+                            .header("Access-Control-Allow-Origin", "https://rustwpp.localhost")
                             .body(std::borrow::Cow::Owned(bytes))
                             .unwrap(),
                         Err(_) => Response::builder()

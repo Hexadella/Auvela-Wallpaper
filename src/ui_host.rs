@@ -295,6 +295,15 @@ unsafe extern "system" fn ui_wnd_proc(
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }
 
+fn is_allowed_ui_nav(nav_url: &str, api_port: u16) -> bool {
+    let origin = format!("http://127.0.0.1:{}", api_port);
+    if nav_url.eq_ignore_ascii_case(&origin) {
+        return true;
+    }
+    let prefix = format!("{}/", origin);
+    nav_url.len() >= prefix.len() && nav_url[..prefix.len()].eq_ignore_ascii_case(&prefix)
+}
+
 /// On-demand WebView2 session: dropping it frees 100% of browser RAM while the tray stays alive.
 pub struct UiSession {
     webview: Rc<WebView>,
@@ -338,6 +347,8 @@ impl UiSession {
                 .with_bounds(bounds)
                 .with_background_color((14, 15, 18, 255))
                 .with_additional_browser_args(UI_BROWSER_ARGS)
+                .with_navigation_handler(move |nav_url| is_allowed_ui_nav(&nav_url, port))
+                .with_new_window_req_handler(|_| false)
                 .with_drag_drop_handler(move |ev| match ev {
                     DragDropEvent::Enter { .. } => {
                         drag_cb.store(true, Ordering::Relaxed);
@@ -444,5 +455,25 @@ impl Drop for UiSession {
     fn drop(&mut self) {
         // Release the Rc<WebView> held by the resize callback before webview drops.
         self.window.state.live_resize.borrow_mut().take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_allowed_ui_nav;
+
+    #[test]
+    fn ui_navigation_allows_only_exact_loopback_origin() {
+        assert!(is_allowed_ui_nav("http://127.0.0.1:51234", 51234));
+        assert!(is_allowed_ui_nav("http://127.0.0.1:51234/", 51234));
+        assert!(is_allowed_ui_nav("http://127.0.0.1:51234/index.html", 51234));
+
+        // Different port prefix, external origins, file://, javascript: blocked
+        assert!(!is_allowed_ui_nav("http://127.0.0.1:512340/", 51234));
+        assert!(!is_allowed_ui_nav("http://127.0.0.1:51235/", 51234));
+        assert!(!is_allowed_ui_nav("http://localhost:51234/", 51234));
+        assert!(!is_allowed_ui_nav("https://evil.example/", 51234));
+        assert!(!is_allowed_ui_nav("file:///C:/Windows/win.ini", 51234));
+        assert!(!is_allowed_ui_nav("javascript:alert(1)", 51234));
     }
 }
