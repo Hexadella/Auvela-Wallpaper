@@ -42,7 +42,7 @@ Closing the gallery window (`X`) tears down WebView2 completely (0 MB browser RA
 ## Features (v1.1.0)
 
 - **Windows 11 24H2+ Raised Desktop & Win10 WorkerW support:** Embeds behind desktop icons with zero click blocking, zero Explorer freezes, boot-ready startup wait, and automatic recovery if Explorer restarts.
-- **Isolated Split-Worker Architecture (`--worker` + Win32 Job Object):** Keeps the tray supervisor tiny, reclaims 100% of worker Private Commit when switching or stopping wallpapers, isolates crashes, and uses zero-flicker overlap hotswap.
+- **Isolated Split-Worker Architecture (`--worker` + Win32 Job Object):** Keeps the tray supervisor tiny, reclaims 100% of worker memory when switching or stopping wallpapers, isolates crashes, and uses zero-flicker overlap hotswap.
 - **Multi-format playback:**
   - **Video & animated media** (`libmpv` D3D11VA zero-copy): `.mp4`, `.webm`, `.mkv`, `.mov`, `.avi`, `.gif`, animated `.webp`, and more.
   - **WGSL GPU Shaders & Static Images** (`wgpu` DX12 LowPower): 3 bundled GPU shaders and 6 bundled artworks with capped 2-4 MiB DX12 suballocator blocks and up to 16K texture support.
