@@ -20,7 +20,11 @@ use windows::Win32::System::JobObjects::{
     SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
-use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+use windows::Win32::System::Threading::{
+    CreateEventW, GetCurrentProcess, OpenProcess, WaitForSingleObject,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const RETIRING_TIMEOUT: Duration = Duration::from_secs(4);
@@ -248,6 +252,19 @@ impl WallpaperEngine {
 
     pub fn has_active_workers(&self) -> bool {
         !self.workers.is_empty()
+    }
+
+    /// Returns `(host_working_set_bytes, workers_working_set_bytes, active_worker_count)` on demand.
+    /// Only queried when the Gallery UI is open; zero overhead while running in tray.
+    pub fn active_ram_bytes(&self) -> (u64, u64, usize) {
+        let host_ws = process_working_set_bytes(std::process::id()).unwrap_or(0);
+        let mut workers_ws = 0u64;
+        for w in self.workers.values() {
+            if let Some(ws) = process_working_set_bytes(w.child.id()) {
+                workers_ws = workers_ws.saturating_add(ws);
+            }
+        }
+        (host_ws, workers_ws, self.workers.len())
     }
 
     pub fn has_unmuted_video_worker(&self, cfg: &AppConfig) -> bool {
@@ -660,9 +677,42 @@ fn monitor_layouts_differ(a: &[MonitorInfo], b: &[MonitorInfo]) -> bool {
     })
 }
 
+/// Queries current Working Set RAM (bytes) of a process using read-only limited query rights.
+pub fn process_working_set_bytes(pid: u32) -> Option<u64> {
+    if pid == 0 {
+        return None;
+    }
+    // SAFETY: Queries read-only `PROCESS_MEMORY_COUNTERS` for either the current process pseudo-handle
+    // or a freshly opened `PROCESS_QUERY_LIMITED_INFORMATION` handle that is closed before returning.
+    unsafe {
+        let mut pmc = PROCESS_MEMORY_COUNTERS {
+            cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
+        if pid == std::process::id() {
+            let ok = K32GetProcessMemoryInfo(
+                GetCurrentProcess(),
+                &mut pmc,
+                size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            )
+            .as_bool();
+            return ok.then_some(pmc.WorkingSetSize as u64);
+        }
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let ok = K32GetProcessMemoryInfo(
+            handle,
+            &mut pmc,
+            size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+        )
+        .as_bool();
+        let _ = CloseHandle(handle);
+        ok.then_some(pmc.WorkingSetSize as u64)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{compute_effective_paused, monitor_layouts_differ};
+    use super::{compute_effective_paused, monitor_layouts_differ, process_working_set_bytes};
     use crate::desktop::MonitorInfo;
 
     fn mon(id: &str, x: i32, w: i32, h: i32, primary: bool) -> MonitorInfo {
@@ -710,5 +760,12 @@ mod tests {
         // Manual global pause overrides everything
         assert!(compute_effective_paused(true, false, None, mon2));
         assert!(!compute_effective_paused(false, false, Some(mon1), mon1));
+    }
+
+    #[test]
+    fn process_working_set_reports_nonzero_ram_for_current_process() {
+        let ws = process_working_set_bytes(std::process::id()).expect("current process ws");
+        assert!(ws > 64 * 1024, "working set should be > 64 KiB, got {}", ws);
+        assert!(process_working_set_bytes(0).is_none());
     }
 }

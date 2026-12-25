@@ -232,6 +232,9 @@ struct StateResponse<'a> {
     storage_dir: String,
     total_storage_bytes: u64,
     item_storage_bytes: &'a HashMap<String, u64>,
+    host_ram_bytes: u64,
+    worker_ram_bytes: u64,
+    active_workers: usize,
 }
 
 #[derive(Deserialize)]
@@ -514,6 +517,7 @@ fn handle_api_client(
                 Some((map, total)) => (map, *total),
                 None => (&empty_map, 0),
             };
+            let (host_ram_bytes, worker_ram_bytes, active_workers) = st.engine.active_ram_bytes();
             let resp = StateResponse {
                 app_version: env!("CARGO_PKG_VERSION"),
                 config: &st.config,
@@ -529,8 +533,28 @@ fn handle_api_client(
                 storage_dir: storage_root.to_string_lossy().into_owned(),
                 total_storage_bytes,
                 item_storage_bytes,
+                host_ram_bytes,
+                worker_ram_bytes,
+                active_workers,
             };
             send_json(&mut stream, 200, &resp);
+        }
+        ("GET", "/api/metrics") => {
+            let st = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let (host_ram_bytes, worker_ram_bytes, active_workers) = st.engine.active_ram_bytes();
+            send_json(
+                &mut stream,
+                200,
+                &serde_json::json!({
+                    "host_ram_bytes": host_ram_bytes,
+                    "worker_ram_bytes": worker_ram_bytes,
+                    "active_workers": active_workers,
+                    "auto_paused": st.engine.auto_paused,
+                    "app_stopped": st.engine.app_stopped,
+                    "igpu_first": st.config.settings.igpu_first,
+                    "pause_fullscreen": st.config.settings.pause_fullscreen,
+                }),
+            );
         }
         ("POST", "/api/apply") => {
             if let Ok(req) = serde_json::from_slice::<ApplyReq>(&body) {

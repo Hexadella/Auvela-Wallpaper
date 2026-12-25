@@ -851,6 +851,7 @@
         empty_title: 'No wallpapers in this view', empty_desc: 'Adjust your filter or drag & drop local files (.mp4, .webm, .html, .zip, .pkg, .wgsl, images).',
         show_all: 'Show all', import_path_btn: 'Import by path', storage: 'Storage', displays: 'Displays',
         monitors_unit: 'monitors', mpv_active: 'Active', mpv_missing: 'Missing',
+        engine_ram: 'Engine RAM', dgpu_sleep: 'dGPU 0% (iGPU)', game_mode_ready: 'Game Mode Ready', game_mode_paused: 'Auto-Paused',
         mon_title: 'Monitors', mon_sub: 'Live Windows display layout and assigned wallpaper per screen.',
         mon_active_for: 'Active wallpaper for', mon_none: 'None (Windows default desktop)', mon_updated: 'Monitor wallpaper updated.',
         set_title: 'Settings', set_sub: 'Saved to %APPDATA%\\Auvela Wallpaper\\config.json and applied immediately.',
@@ -932,6 +933,7 @@
         empty_title: 'Tidak ada wallpaper di tampilan ini', empty_desc: 'Ubah filter atau seret & lepas file (.mp4, .webm, .html, .zip, .pkg, .wgsl, gambar) langsung ke jendela ini.',
         show_all: 'Tampilkan semua', import_path_btn: 'Impor lewat path', storage: 'Penyimpanan', displays: 'Layar',
         monitors_unit: 'monitor', mpv_active: 'Aktif', mpv_missing: 'Tidak ditemukan',
+        engine_ram: 'RAM Engine', dgpu_sleep: 'dGPU 0% (iGPU)', game_mode_ready: 'Mode Game Siap', game_mode_paused: 'Jeda Otomatis',
         mon_title: 'Monitor', mon_sub: 'Susunan nyata monitor Windows dan wallpaper yang terpasang di tiap layar.',
         mon_active_for: 'Wallpaper aktif untuk', mon_none: 'Tidak ada (Desktop bawaan Windows)', mon_updated: 'Wallpaper monitor diperbarui.',
         set_title: 'Pengaturan', set_sub: 'Disimpan ke %APPDATA%\\Auvela Wallpaper\\config.json dan langsung aktif.',
@@ -1013,6 +1015,7 @@
         empty_title: '当前视图暂无壁纸', empty_desc: '更改筛选条件，或直接拖放本地文件（.mp4, .webm, .html, .zip, .pkg, .wgsl, 图片）到此窗口。',
         show_all: '显示全部', import_path_btn: '通过路径导入', storage: '存储占用', displays: '屏幕',
         monitors_unit: '台显示器', mpv_active: '已就绪', mpv_missing: '未找到',
+        engine_ram: '引擎内存', dgpu_sleep: '独显 0% (核显)', game_mode_ready: '游戏模式就绪', game_mode_paused: '已自动暂停',
         mon_title: '显示器', mon_sub: '实时 Windows 多屏布局及各屏幕当前壁纸。',
         mon_active_for: '当前屏幕壁纸：', mon_none: '无（Windows 默认桌面）', mon_updated: '显示器壁纸已更新。',
         set_title: '设置', set_sub: '保存到 %APPDATA%\\Auvela Wallpaper\\config.json 并立即生效。',
@@ -1094,6 +1097,7 @@
         empty_title: 'Bu görünümde duvar kağıdı yok', empty_desc: 'Filtreyi değiştirin veya dosyaları (.mp4, .webm, .html, .zip, .pkg, .wgsl, görsel) buraya sürükleyip bırakın.',
         show_all: 'Tümünü göster', import_path_btn: 'Yoldan içe aktar', storage: 'Depolama', displays: 'Ekran',
         monitors_unit: 'monitör', mpv_active: 'Aktif', mpv_missing: 'Eksik',
+        engine_ram: 'Motor RAM', dgpu_sleep: 'dGPU %0 (iGPU)', game_mode_ready: 'Oyun Modu Hazır', game_mode_paused: 'Otomatik Duraklatıldı',
         mon_title: 'Monitörler', mon_sub: 'Canlı Windows ekran düzeni ve her ekrandaki duvar kağıdı.',
         mon_active_for: 'Aktif duvar kağıdı:', mon_none: 'Yok (Windows varsayılanı)', mon_updated: 'Monitör duvar kağıdı güncellendi.',
         set_title: 'Ayarlar', set_sub: '%APPDATA%\\Auvela Wallpaper\\config.json içine kaydedilir ve hemen uygulanır.',
@@ -1559,6 +1563,9 @@
         ${ui.backend.last_error ? `<div class="error-banner" role="alert">${escHtml(ui.backend.last_error)}</div>` : ''}
         ${heroHtml}
         <section class="engine-strip" aria-label="Engine status">
+          <span>${t('engine_ram')}: <strong id="lightnessRamVal" style="color:var(--ok);">${formatBytes((ui.backend.host_ram_bytes || 0) + (ui.backend.worker_ram_bytes || 0))}</strong></span>
+          ${cfg.settings.igpu_first ? `<span style="color:var(--ok);"><strong>${t('dgpu_sleep')}</strong></span>` : ''}
+          ${cfg.settings.pause_fullscreen ? `<span><strong id="lightnessGameVal">${(ui.backend.auto_paused || ui.backend.app_stopped) ? t('game_mode_paused') : t('game_mode_ready')}</strong></span>` : ''}
           <span>GPU: <strong>${escHtml(ui.backend.gpu_adapter)}</strong></span>
           <span>libmpv: <strong>${ui.backend.mpv_available ? t('mpv_active') : t('mpv_missing')}</strong></span>
           <span>${t('displays')}: <strong>${mons.length} ${t('monitors_unit')}</strong></span>
@@ -2660,6 +2667,17 @@
     window.addEventListener('focus', () => {
       if (__AUVELA_API_TOKEN && detailSheet.hidden && pathModal.hidden) refreshState(false);
     });
+    setInterval(async () => {
+      if (!__AUVELA_API_TOKEN || document.visibilityState !== 'visible' || ui.nav !== 'gallery') return;
+      const ramEl = document.getElementById('lightnessRamVal');
+      if (!ramEl) return;
+      try {
+        const m = await api('/api/metrics');
+        ramEl.textContent = formatBytes((m.host_ram_bytes || 0) + (m.worker_ram_bytes || 0));
+        const gmEl = document.getElementById('lightnessGameVal');
+        if (gmEl) gmEl.textContent = (m.auto_paused || m.app_stopped) ? t('game_mode_paused') : t('game_mode_ready');
+      } catch (_) {}
+    }, 4000);
     })();
   </script>
 </body>
