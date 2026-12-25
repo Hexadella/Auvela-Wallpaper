@@ -35,7 +35,17 @@ pub struct WorkerLaunchConfig {
     pub smart_muted: bool,
     #[serde(default)]
     pub web_keyboard_input: bool,
+    #[serde(default)]
+    pub shader_hue: f32,
+    #[serde(default = "default_shader_one")]
+    pub shader_brightness: f32,
+    #[serde(default = "default_shader_one")]
+    pub shader_intensity: f32,
     pub ready_event: Option<String>,
+}
+
+fn default_shader_one() -> f32 {
+    1.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +60,12 @@ pub enum WorkerControlMsg {
         fit: FitMode,
         #[serde(default)]
         web_keyboard_input: bool,
+        #[serde(default)]
+        shader_hue: f32,
+        #[serde(default = "default_shader_one")]
+        shader_brightness: f32,
+        #[serde(default = "default_shader_one")]
+        shader_intensity: f32,
     },
     Stop,
 }
@@ -84,6 +100,9 @@ pub fn run_isolated_worker() {
         fps_limit: cfg.fps_limit,
         fit: cfg.fit.clone(),
         web_keyboard_input: cfg.web_keyboard_input,
+        shader_hue: cfg.shader_hue,
+        shader_brightness: cfg.shader_brightness,
+        shader_intensity: cfg.shader_intensity,
     }));
     let video_state = Arc::new(Mutex::new(VideoState {
         paused: cfg.paused,
@@ -123,6 +142,9 @@ pub fn run_isolated_worker() {
                         fps_limit,
                         fit,
                         web_keyboard_input,
+                        shader_hue,
+                        shader_brightness,
+                        shader_intensity,
                     } => {
                         if let Ok(mut c) = ctrl_r.lock() {
                             c.paused = paused;
@@ -130,6 +152,9 @@ pub fn run_isolated_worker() {
                             c.fps_limit = fps_limit;
                             c.fit = fit.clone();
                             c.web_keyboard_input = web_keyboard_input;
+                            c.shader_hue = shader_hue;
+                            c.shader_brightness = shader_brightness;
+                            c.shader_intensity = shader_intensity;
                         }
                         if let Ok(mut v) = vid_r.lock() {
                             v.paused = paused;

@@ -23,6 +23,8 @@ struct ShaderUniforms {
     speed: f32,
     /// `[level, bass_env, beat_pulse, stereo_pan]` from WASAPI endpoint meter (all zeros for non-reactive shaders).
     audio: [f32; 4],
+    /// `[hue_deg (-180..180), brightness (0.3..1.7), intensity (0.0..2.0), 0.0]`.
+    custom: [f32; 4],
 }
 
 /// Detects whether a WGSL shader declares or reads the `audio` uniform field so non-reactive
@@ -38,6 +40,9 @@ pub struct RenderControl {
     pub fps_limit: u32,
     pub fit: FitMode,
     pub web_keyboard_input: bool,
+    pub shader_hue: f32,
+    pub shader_brightness: f32,
+    pub shader_intensity: f32,
 }
 
 fn dx12_instance() -> wgpu::Instance {
@@ -177,6 +182,7 @@ pub fn run_shader_loop(
         time: 0.0,
         speed: 1.0,
         audio: [0.0; 4],
+        custom: [0.0, 1.0, 1.0, 0.0],
     };
     let uniform_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("uniforms"),
@@ -284,6 +290,12 @@ pub fn run_shader_loop(
             time: elapsed,
             speed: ctrl.speed,
             audio,
+            custom: [
+                ctrl.shader_hue.clamp(-180.0, 180.0),
+                ctrl.shader_brightness.clamp(0.3, 1.7),
+                ctrl.shader_intensity.clamp(0.0, 2.0),
+                0.0,
+            ],
         };
         queue.write_buffer(&uniform_buf, 0, bytemuck::bytes_of(&u));
 
@@ -359,8 +371,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shader_audio_detection_is_selective_and_uniform_is_32_bytes() {
-        assert_eq!(std::mem::size_of::<ShaderUniforms>(), 32);
+    fn shader_audio_detection_is_selective_and_uniform_is_48_bytes() {
+        assert_eq!(std::mem::size_of::<ShaderUniforms>(), 48);
         assert!(!shader_uses_audio(
             "struct Uniforms { resolution: vec2<f32>, time: f32, speed: f32 };"
         ));
@@ -368,5 +380,15 @@ mod tests {
             "struct Uniforms { resolution: vec2<f32>, time: f32, speed: f32, audio: vec4<f32> };"
         ));
         assert!(shader_uses_audio("let pulse = u.audio.x;"));
+
+        // Verify actual bundled shaders keep audio polling strictly gated to ember-pulse.wgsl.
+        let ember = fs::read_to_string("shaders/ember-pulse.wgsl").expect("read ember-pulse");
+        let dunes = fs::read_to_string("shaders/copper-dunes.wgsl").expect("read copper-dunes");
+        let mist = fs::read_to_string("shaders/alpine-mist.wgsl").expect("read alpine-mist");
+        let waves = fs::read_to_string("shaders/glass-waves.wgsl").expect("read glass-waves");
+        assert!(shader_uses_audio(&ember));
+        assert!(!shader_uses_audio(&dunes));
+        assert!(!shader_uses_audio(&mist));
+        assert!(!shader_uses_audio(&waves));
     }
 }

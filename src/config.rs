@@ -59,6 +59,16 @@ pub struct WallpaperItem {
     pub managed_dir: Option<String>,
     #[serde(default)]
     pub builtin: bool,
+    #[serde(default)]
+    pub shader_hue: f32,
+    #[serde(default = "default_shader_unit")]
+    pub shader_brightness: f32,
+    #[serde(default = "default_shader_unit")]
+    pub shader_intensity: f32,
+}
+
+fn default_shader_unit() -> f32 {
+    1.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -476,6 +486,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             ambient_b: "rgba(52, 42, 48, 0.28)".into(),
             managed_dir: None,
             builtin: true,
+            shader_hue: 0.0,
+            shader_brightness: 1.0,
+            shader_intensity: 1.0,
         },
         WallpaperItem {
             id: "copper-dunes".into(),
@@ -497,6 +510,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             ambient_b: "rgba(66, 70, 82, 0.24)".into(),
             managed_dir: None,
             builtin: true,
+            shader_hue: 0.0,
+            shader_brightness: 1.0,
+            shader_intensity: 1.0,
         },
         WallpaperItem {
             id: "alpine-mist".into(),
@@ -518,6 +534,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             ambient_b: "rgba(104, 130, 152, 0.22)".into(),
             managed_dir: None,
             builtin: true,
+            shader_hue: 0.0,
+            shader_brightness: 1.0,
+            shader_intensity: 1.0,
         },
         WallpaperItem {
             id: "glass-waves".into(),
@@ -539,6 +558,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             ambient_b: "rgba(58, 56, 62, 0.26)".into(),
             managed_dir: None,
             builtin: true,
+            shader_hue: 0.0,
+            shader_brightness: 1.0,
+            shader_intensity: 1.0,
         },
         WallpaperItem {
             id: "kyoto-rain".into(),
@@ -560,6 +582,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             ambient_b: "rgba(38, 62, 92, 0.28)".into(),
             managed_dir: None,
             builtin: true,
+            shader_hue: 0.0,
+            shader_brightness: 1.0,
+            shader_intensity: 1.0,
         },
         WallpaperItem {
             id: "basalt-coast".into(),
@@ -581,6 +606,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             ambient_b: "rgba(182, 120, 84, 0.16)".into(),
             managed_dir: None,
             builtin: true,
+            shader_hue: 0.0,
+            shader_brightness: 1.0,
+            shader_intensity: 1.0,
         },
         WallpaperItem {
             id: "orbital-eclipse".into(),
@@ -602,6 +630,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             ambient_b: "rgba(42, 76, 122, 0.26)".into(),
             managed_dir: None,
             builtin: true,
+            shader_hue: 0.0,
+            shader_brightness: 1.0,
+            shader_intensity: 1.0,
         },
     ];
 
@@ -864,6 +895,9 @@ mod tests {
                         .into_owned(),
                 ),
                 builtin: false,
+                shader_hue: 0.0,
+                shader_brightness: 1.0,
+                shader_intensity: 1.0,
             },
         );
         fs::write(

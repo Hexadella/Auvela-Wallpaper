@@ -2,7 +2,17 @@ struct Uniforms {
     resolution: vec2<f32>,
     time: f32,
     speed: f32,
+    _pad: vec4<f32>,
+    custom: vec4<f32>, // x=hue_deg, y=brightness, z=intensity, w=reserved
 };
+
+fn rotate_hue(col: vec3<f32>, deg: f32) -> vec3<f32> {
+    let rad = deg * 0.017453292;
+    let c = cos(rad);
+    let s = sin(rad);
+    let k = vec3<f32>(0.57735027);
+    return max(col * c + cross(k, col) * s + k * dot(k, col) * (1.0 - c), vec3<f32>(0.0));
+}
 
 @group(0) @binding(0)
 var<uniform> u: Uniforms;
@@ -34,6 +44,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     var col = mix(vec3<f32>(0.055, 0.06, 0.075), vec3<f32>(0.11, 0.12, 0.145), uv.y);
 
     // Sculptural smoked obsidian and brushed copper glass sheets.
+    let intensity = clamp(u.custom.z, 0.0, 2.0);
     for (var i = 0; i < 6; i++) {
         let fi = f32(i);
         let phase = t * (0.32 + fi * 0.06) + fi * 1.15;
@@ -50,9 +61,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             vec3<f32>(0.88, 0.44, 0.24),
             (i % 2) == 0
         );
-        col += tint * body * 0.16;
-        col += mix(tint, vec3<f32>(0.98, 0.86, 0.76), 0.45) * rim * 0.42;
+        col += tint * body * (0.16 * intensity);
+        col += mix(tint, vec3<f32>(0.98, 0.86, 0.76), 0.45) * rim * (0.42 * intensity);
     }
 
-    return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    col = rotate_hue(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), u.custom.x) * clamp(u.custom.y, 0.3, 1.7);
+    return vec4<f32>(col, 1.0);
 }

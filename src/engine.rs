@@ -375,6 +375,9 @@ impl WallpaperEngine {
                 fps_limit: cfg.settings.fps_limit,
                 fit: item.fit.clone(),
                 web_keyboard_input: cfg.settings.web_keyboard_input,
+                shader_hue: item.shader_hue,
+                shader_brightness: item.shader_brightness,
+                shader_intensity: item.shader_intensity,
             };
 
             if let Some(worker) = self.workers.get_mut(&key) {
@@ -408,6 +411,9 @@ impl WallpaperEngine {
                     paused,
                     smart_muted,
                     web_keyboard_input: cfg.settings.web_keyboard_input,
+                    shader_hue: item.shader_hue,
+                    shader_brightness: item.shader_brightness,
+                    shader_intensity: item.shader_intensity,
                     ready_event: event_name,
                 };
 
@@ -498,6 +504,9 @@ impl WallpaperEngine {
                     fps_limit: cfg.settings.fps_limit,
                     fit: item.fit.clone(),
                     web_keyboard_input: cfg.settings.web_keyboard_input,
+                    shader_hue: item.shader_hue,
+                    shader_brightness: item.shader_brightness,
+                    shader_intensity: item.shader_intensity,
                 };
                 worker.send_msg(&msg);
                 worker.last_sent = msg;

@@ -2,8 +2,17 @@ struct Uniforms {
     resolution: vec2<f32>,
     time: f32,
     speed: f32,
-    audio: vec4<f32>, // x=level, y=bass_env, z=beat_pulse, w=stereo_pan
+    audio: vec4<f32>,  // x=level, y=bass_env, z=beat_pulse, w=stereo_pan
+    custom: vec4<f32>, // x=hue_deg, y=brightness, z=intensity, w=reserved
 };
+
+fn rotate_hue(col: vec3<f32>, deg: f32) -> vec3<f32> {
+    let rad = deg * 0.017453292;
+    let c = cos(rad);
+    let s = sin(rad);
+    let k = vec3<f32>(0.57735027);
+    return max(col * c + cross(k, col) * s + k * dot(k, col) * (1.0 - c), vec3<f32>(0.0));
+}
 
 @group(0) @binding(0)
 var<uniform> u: Uniforms;
@@ -33,9 +42,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let aspect = u.resolution.x / max(u.resolution.y, 1.0);
     let t = u.time * 0.65;
 
-    let level = clamp(u.audio.x, 0.0, 1.0);
-    let bass = clamp(u.audio.y, 0.0, 1.0);
-    let beat = clamp(u.audio.z, 0.0, 1.0);
+    let intensity = clamp(u.custom.z, 0.0, 2.0);
+    let level = clamp(u.audio.x * intensity, 0.0, 1.35);
+    let bass = clamp(u.audio.y * intensity, 0.0, 1.35);
+    let beat = clamp(u.audio.z * intensity, 0.0, 1.35);
     let pan = clamp(u.audio.w, -1.0, 1.0);
 
     // Centered aspect-corrected coordinates with subtle stereo drift.
@@ -92,7 +102,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         col += tint * (ribbon + glow);
     }
 
-    // Gentle filmic shoulder so high audio peaks stay rich instead of clipping white.
+    // Gentle filmic shoulder + user hue & brightness controls.
     col = col / (vec3<f32>(1.0) + col * 0.22);
+    col = rotate_hue(col, u.custom.x) * clamp(u.custom.y, 0.3, 1.7);
     return vec4<f32>(col, 1.0);
 }

@@ -253,6 +253,9 @@ struct UpdateItemReq {
     fit: Option<FitMode>,
     speed: Option<f32>,
     volume: Option<u32>,
+    shader_hue: Option<f32>,
+    shader_brightness: Option<f32>,
+    shader_intensity: Option<f32>,
 }
 
 #[derive(Deserialize)]
@@ -626,6 +629,21 @@ fn handle_api_client(
                     }
                     if let Some(v) = req.volume {
                         item.volume = v.min(100);
+                    }
+                    if let Some(v) = req.shader_hue {
+                        if v.is_finite() {
+                            item.shader_hue = v.clamp(-180.0, 180.0);
+                        }
+                    }
+                    if let Some(v) = req.shader_brightness {
+                        if v.is_finite() {
+                            item.shader_brightness = v.clamp(0.3, 1.7);
+                        }
+                    }
+                    if let Some(v) = req.shader_intensity {
+                        if v.is_finite() {
+                            item.shader_intensity = v.clamp(0.0, 2.0);
+                        }
                     }
                 }
                 let _ = save_config(&st.config);
@@ -1179,6 +1197,9 @@ fn register_remote_url(
         ambient_b: "rgba(56, 72, 96, 0.24)".into(),
         managed_dir: Some(vault_dir.to_string_lossy().into_owned()),
         builtin: false,
+        shader_hue: 0.0,
+        shader_brightness: 1.0,
+        shader_intensity: 1.0,
     };
     st.config.items.insert(0, item.clone());
     st.invalidate_storage_cache();
@@ -2142,6 +2163,9 @@ fn register_local_file(
         ambient_b: "rgba(56, 72, 96, 0.24)".into(),
         managed_dir: Some(vault_dir.to_string_lossy().into_owned()),
         builtin: false,
+        shader_hue: 0.0,
+        shader_brightness: 1.0,
+        shader_intensity: 1.0,
     };
 
     st.config.items.insert(0, item.clone());
@@ -2487,6 +2511,9 @@ mod tests {
             ambient_b: "rgba(0,0,0,0)".into(),
             managed_dir: None,
             builtin: false,
+            shader_hue: 0.0,
+            shader_brightness: 1.0,
+            shader_intensity: 1.0,
         });
         let eng = WallpaperEngine::new(true);
         let shared = Arc::new(Mutex::new(SharedState {
@@ -3063,6 +3090,9 @@ mod tests {
                 ambient_b: "rgba(0,0,0,0)".into(),
                 managed_dir: Some(sub.to_string_lossy().into_owned()),
                 builtin: false,
+                shader_hue: 0.0,
+                shader_brightness: 1.0,
+                shader_intensity: 1.0,
             });
         }
 

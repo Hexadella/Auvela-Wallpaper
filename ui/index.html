@@ -897,6 +897,7 @@
         on: 'On', off: 'Off', target_mon: 'Target monitor', all_mons: 'All monitors', fit_mode: 'Display fit',
         fit_cover: 'Cover (fill screen)', fit_contain: 'Contain (keep ratio)', fit_stretch: 'Stretch',
         speed: 'Speed', volume: 'Audio volume', type_k: 'Type', res_k: 'Resolution', fps_k: 'Frame rate', ratio_k: 'Aspect ratio',
+        shader_hue: 'Shader hue shift', shader_bright: 'Shader brightness', shader_intense: 'Effect / audio intensity', reset_shader: 'Reset shader look',
         disc_title: 'Discover Online Wallpapers', disc_sub: 'Browse animated HD video loops (Wikimedia Commons) or static HD/4K images (Wallhaven). Download & apply in 1 click, or drag & drop local files anytime.',
         disc_tab_videos: 'Live Videos', disc_tab_images: 'Static Images',
         disc_video_badge: 'Live Video', disc_static_badge: 'Static Image', disc_dl_apply: 'Download & Apply', disc_save: 'Save',
@@ -977,6 +978,7 @@
         on: 'Aktif', off: 'Mati', target_mon: 'Target monitor', all_mons: 'Semua monitor', fit_mode: 'Mode tampilan',
         fit_cover: 'Cover (penuh layar)', fit_contain: 'Contain (sesuai rasio)', fit_stretch: 'Stretch (regangkan)',
         speed: 'Kecepatan', volume: 'Volume audio', type_k: 'Tipe', res_k: 'Resolusi', fps_k: 'Frame rate', ratio_k: 'Rasio',
+        shader_hue: 'Geser warna (Hue)', shader_bright: 'Kecerahan shader', shader_intense: 'Intensitas efek / audio', reset_shader: 'Reset tampilan shader',
         disc_title: 'Galeri Wallpaper Online', disc_sub: 'Jelajahi video animasi HD (Wikimedia Commons) atau foto statis HD/4K (Wallhaven). Klik Unduh & Terapkan 1 klik, atau seret & lepas file lokal kapan saja.',
         disc_tab_videos: 'Video Bergerak', disc_tab_images: 'Foto Statis',
         disc_video_badge: 'Video Bergerak', disc_static_badge: 'Foto Statis', disc_dl_apply: 'Unduh & Terapkan', disc_save: 'Simpan',
@@ -1057,6 +1059,7 @@
         on: '开启', off: '关闭', target_mon: '目标显示器', all_mons: '所有显示器', fit_mode: '缩放模式',
         fit_cover: '填充 (Cover)', fit_contain: '适应 (Contain)', fit_stretch: '拉伸 (Stretch)',
         speed: '播放速度', volume: '音量', type_k: '类型', res_k: '分辨率', fps_k: '帧率', ratio_k: '比例',
+        shader_hue: '着色器色相偏移', shader_bright: '着色器亮度', shader_intense: '特效 / 音频强度', reset_shader: '重置着色器外观',
         disc_title: '在线发现壁纸', disc_sub: '浏览免费高清动态视频 (Wikimedia Commons) 或高清/4K 静态图片 (Wallhaven)，一键下载并应用，也可随时拖放本地文件。',
         disc_tab_videos: '动态视频', disc_tab_images: '静态图片',
         disc_video_badge: '动态视频', disc_static_badge: '静态图片', disc_dl_apply: '下载并应用', disc_save: '保存',
@@ -1137,6 +1140,7 @@
         on: 'Açık', off: 'Kapalı', target_mon: 'Hedef monitör', all_mons: 'Tüm monitörler', fit_mode: 'Sığdırma modu',
         fit_cover: 'Kapla (Cover)', fit_contain: 'Sığdır (Contain)', fit_stretch: 'Uzat (Stretch)',
         speed: 'Hız', volume: 'Ses düzeyi', type_k: 'Tür', res_k: 'Çözünürlük', fps_k: 'Kare hızı', ratio_k: 'En-boy oranı',
+        shader_hue: 'Shader renk tonu', shader_bright: 'Shader parlaklığı', shader_intense: 'Efekt / ses yoğunluğu', reset_shader: 'Shader görünümünü sıfırla',
         disc_title: 'Çevrimiçi Duvar Kağıtlarını Keşfet', disc_sub: 'Ücretsiz HD hareketli videolar (Wikimedia Commons) veya HD/4K sabit görseller (Wallhaven) arasından tek tıkla indirip uygulayın.',
         disc_tab_videos: 'Hareketli Videolar', disc_tab_images: 'Sabit Görseller',
         disc_video_badge: 'Hareketli Video', disc_static_badge: 'Sabit Görsel', disc_dl_apply: 'İndir & Uygula', disc_save: 'Kaydet',
@@ -2400,6 +2404,21 @@
           <label for="sheetVol">${t('volume')} <span class="spec-v" id="sheetVolVal">${item.type === 'video' ? item.volume + '%' : 'N/A'}</span></label>
           <input type="range" id="sheetVol" min="0" max="100" step="5" value="${item.volume}" ${item.type !== 'video' ? 'disabled' : ''}>
         </div>
+        ${item.type === 'shader' ? `
+          <div class="field-stack">
+            <label for="sheetShaderHue">${t('shader_hue')} <span class="spec-v" id="sheetShaderHueVal">${Math.round(item.shader_hue || 0)}°</span></label>
+            <input type="range" id="sheetShaderHue" min="-180" max="180" step="5" value="${Math.round(item.shader_hue || 0)}">
+          </div>
+          <div class="field-stack">
+            <label for="sheetShaderBright">${t('shader_bright')} <span class="spec-v" id="sheetShaderBrightVal">${Math.round((item.shader_brightness ?? 1) * 100)}%</span></label>
+            <input type="range" id="sheetShaderBright" min="30" max="170" step="5" value="${Math.round((item.shader_brightness ?? 1) * 100)}">
+          </div>
+          <div class="field-stack">
+            <label for="sheetShaderIntense">${t('shader_intense')} <span class="spec-v" id="sheetShaderIntenseVal">${Math.round((item.shader_intensity ?? 1) * 100)}%</span></label>
+            <input type="range" id="sheetShaderIntense" min="0" max="200" step="5" value="${Math.round((item.shader_intensity ?? 1) * 100)}">
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="sheetShaderReset">${t('reset_shader')}</button>
+        ` : ''}
       `;
 
       document.getElementById('sheetFooter').innerHTML = `
@@ -2448,6 +2467,51 @@
           await api('/api/item/update', { id: item.id, volume: Number(e.target.value) });
           await refreshState();
         });
+      }
+      if (item.type === 'shader') {
+        let shaderTimer = null;
+        const pushShader = (payload, immediate = false) => {
+          if (shaderTimer) clearTimeout(shaderTimer);
+          const send = async () => {
+            await api('/api/item/update', Object.assign({ id: item.id }, payload));
+            await refreshState();
+          };
+          if (immediate) send();
+          else shaderTimer = setTimeout(send, 80);
+        };
+        const hueEl = document.getElementById('sheetShaderHue');
+        const briEl = document.getElementById('sheetShaderBright');
+        const intEl = document.getElementById('sheetShaderIntense');
+        const rstEl = document.getElementById('sheetShaderReset');
+        if (hueEl) {
+          hueEl.addEventListener('input', (e) => {
+            document.getElementById('sheetShaderHueVal').textContent = e.target.value + '°';
+            pushShader({ shader_hue: Number(e.target.value) });
+          });
+          hueEl.addEventListener('change', (e) => pushShader({ shader_hue: Number(e.target.value) }, true));
+        }
+        if (briEl) {
+          briEl.addEventListener('input', (e) => {
+            document.getElementById('sheetShaderBrightVal').textContent = e.target.value + '%';
+            pushShader({ shader_brightness: Number(e.target.value) / 100 });
+          });
+          briEl.addEventListener('change', (e) => pushShader({ shader_brightness: Number(e.target.value) / 100 }, true));
+        }
+        if (intEl) {
+          intEl.addEventListener('input', (e) => {
+            document.getElementById('sheetShaderIntenseVal').textContent = e.target.value + '%';
+            pushShader({ shader_intensity: Number(e.target.value) / 100 });
+          });
+          intEl.addEventListener('change', (e) => pushShader({ shader_intensity: Number(e.target.value) / 100 }, true));
+        }
+        if (rstEl) {
+          rstEl.addEventListener('click', async () => {
+            if (hueEl) { hueEl.value = 0; document.getElementById('sheetShaderHueVal').textContent = '0°'; }
+            if (briEl) { briEl.value = 100; document.getElementById('sheetShaderBrightVal').textContent = '100%'; }
+            if (intEl) { intEl.value = 100; document.getElementById('sheetShaderIntenseVal').textContent = '100%'; }
+            await pushShader({ shader_hue: 0, shader_brightness: 1.0, shader_intensity: 1.0 }, true);
+          });
+        }
       }
       document.getElementById('sheetApplyBtn').addEventListener('click', async () => {
         const target = document.getElementById('sheetTarget').value;

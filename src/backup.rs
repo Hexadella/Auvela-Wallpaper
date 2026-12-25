@@ -676,6 +676,9 @@ mod tests {
                 ambient_b: "rgba(0,0,0,0)".into(),
                 managed_dir: Some(src_lib.join("local-99").to_string_lossy().into_owned()),
                 builtin: false,
+                shader_hue: 0.0,
+                shader_brightness: 1.0,
+                shader_intensity: 1.0,
             },
         );
         cfg.assignments.insert("mon-1".into(), "local-99".into());
