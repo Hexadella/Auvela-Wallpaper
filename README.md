@@ -19,7 +19,7 @@
 ### Library Grid & 4K-to-1080p Optimized Collection
 ![Auvela Wallpaper Gallery Grid](docs/screenshots/gallery-grid.jpg)
 
-### Discover Online Wallpapers (Wallhaven HD/4K)
+### Discover Online Wallpapers (HD Live Videos & Static 4K Images)
 ![Auvela Wallpaper Discover Tab](docs/screenshots/discover-online.jpg)
 
 ### Interactive HTML / WebGL Desktop Wallpaper
