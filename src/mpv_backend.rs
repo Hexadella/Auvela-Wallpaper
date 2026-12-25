@@ -297,6 +297,12 @@ impl MpvPlayer {
                 }
             }
 
+            if volume == 0 {
+                if let (Ok(ck), Ok(cv)) = (CString::new("aid"), CString::new("no")) {
+                    let _ = (api.set_option_string)(handle, ck.as_ptr(), cv.as_ptr());
+                }
+            }
+
             if let Some(adapter) = preferred_adapter {
                 if let (Ok(ck), Ok(cv)) = (CString::new("d3d11-adapter"), CString::new(adapter)) {
                     let _ = (api.set_option_string)(handle, ck.as_ptr(), cv.as_ptr());
@@ -356,8 +362,16 @@ impl MpvPlayer {
 
     pub fn set_volume(&self, volume: u32) {
         let v = volume.min(100);
-        self.set_prop("mute", if v == 0 { "yes" } else { "no" });
-        self.set_prop("volume", &v.to_string());
+        let (aid, mute) = audio_track_mode(v);
+        if v == 0 {
+            self.set_prop("mute", mute);
+            self.set_prop("volume", "0");
+            self.set_prop("aid", aid);
+        } else {
+            self.set_prop("aid", aid);
+            self.set_prop("volume", &v.to_string());
+            self.set_prop("mute", mute);
+        }
     }
 
     pub fn apply_fit(&self, fit: &FitMode) {
@@ -387,6 +401,14 @@ impl MpvPlayer {
     }
 }
 
+fn audio_track_mode(volume: u32) -> (&'static str, &'static str) {
+    if volume == 0 {
+        ("no", "yes")
+    } else {
+        ("auto", "no")
+    }
+}
+
 fn mpv_err_str(api: &MpvApi, code: c_int) -> String {
     // SAFETY: `mpv_error_string` returns either null or a static NUL-terminated UTF-8 string.
     unsafe {
@@ -413,7 +435,7 @@ impl Drop for MpvPlayer {
 
 #[cfg(test)]
 mod tests {
-    use super::find_libmpv_path;
+    use super::{audio_track_mode, find_libmpv_path};
 
     #[test]
     fn find_libmpv_path_only_returns_absolute_app_owned_path() {
@@ -424,5 +446,12 @@ mod tests {
                 Some("libmpv-2.dll")
             );
         }
+    }
+
+    #[test]
+    fn audio_track_mode_disables_audio_pipeline_when_muted() {
+        assert_eq!(audio_track_mode(0), ("no", "yes"));
+        assert_eq!(audio_track_mode(1), ("auto", "no"));
+        assert_eq!(audio_track_mode(100), ("auto", "no"));
     }
 }
