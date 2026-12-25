@@ -18,15 +18,20 @@ mod ui_host;
 mod web_backend;
 mod worker;
 
-use config::{load_config, project_root_dir, save_config, sync_startup_registry_if_enabled};
+use config::{
+    app_data_dir, load_config, project_root_dir, save_config, sync_startup_registry_if_enabled,
+};
 use engine::WallpaperEngine;
 use hotkeys::{HotkeyManager, HOTKEY_NEXT_ID, HOTKEY_PAUSE_ID};
 use instance::SingleInstanceGuard;
 use ipc::SharedState;
 use scheduler::{advance_next_wallpaper, WallpaperScheduler};
+use std::collections::HashMap;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ui_host::UiSession;
 use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
@@ -51,6 +56,91 @@ impl Drop for OleGuard {
                 OleUninitialize();
             }
         }
+    }
+}
+
+struct RespawnBackoff {
+    attempts: u8,
+    max_attempts: u8,
+    backoff: Duration,
+    healthy_reset: Duration,
+    last_attempt: Option<Instant>,
+    healthy_since: Option<Instant>,
+    last_assignment_sig: Vec<(String, String)>,
+}
+
+impl RespawnBackoff {
+    fn new() -> Self {
+        Self {
+            attempts: 0,
+            max_attempts: 5,
+            backoff: Duration::from_secs(3),
+            healthy_reset: Duration::from_secs(10),
+            last_attempt: None,
+            healthy_since: None,
+            last_assignment_sig: Vec::new(),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.attempts = 0;
+        self.last_attempt = None;
+        self.healthy_since = None;
+    }
+
+    fn sync_assignments(&mut self, assignments: &HashMap<String, String>) {
+        let mut sig: Vec<(String, String)> = assignments
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        sig.sort();
+        if sig != self.last_assignment_sig {
+            self.last_assignment_sig = sig;
+            self.reset();
+        }
+    }
+
+    fn note_healthy(&mut self, now: Instant) {
+        if self.attempts == 0 {
+            self.healthy_since = None;
+            return;
+        }
+        match self.healthy_since {
+            Some(since) if now.duration_since(since) >= self.healthy_reset => self.reset(),
+            Some(_) => {}
+            None => self.healthy_since = Some(now),
+        }
+    }
+
+    fn should_retry(&mut self, now: Instant) -> bool {
+        self.healthy_since = None;
+        if self.attempts >= self.max_attempts {
+            return false;
+        }
+        if let Some(prev) = self.last_attempt {
+            if now.duration_since(prev) < self.backoff {
+                return false;
+            }
+        }
+        self.attempts = self.attempts.saturating_add(1);
+        self.last_attempt = Some(now);
+        true
+    }
+}
+
+/// Appends a diagnostic line to %APPDATA%\Auvela Wallpaper\startup.log only on startup/recovery errors.
+fn log_startup_issue(msg: &str) {
+    const MAX_LOG_BYTES: u64 = 64 * 1024;
+    let path = app_data_dir().join("startup.log");
+    if fs::metadata(&path).map(|m| m.len() > MAX_LOG_BYTES).unwrap_or(false) {
+        let _ = fs::remove_file(&path);
+    }
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(f, "[{}] {}", ts, msg);
     }
 }
 
@@ -79,12 +169,16 @@ fn main() {
 
     // On Windows boot (--minimized), wait until Explorer's Progman/WorkerW shell finishes initializing.
     if start_minimized && !cfg.assignments.is_empty() {
-        let boot_deadline = Instant::now() + Duration::from_secs(15);
+        let boot_deadline = Instant::now() + Duration::from_secs(25);
         while Instant::now() < boot_deadline && !desktop::is_desktop_shell_ready() {
             thread::sleep(Duration::from_millis(400));
         }
-        // Small settle window so Windows 11 24H2 RaisedDesktop finishes creating SHELLDLL_DefView.
-        thread::sleep(Duration::from_millis(600));
+        if !desktop::is_desktop_shell_ready() {
+            log_startup_issue("Boot wait timed out (25s) before Explorer Progman/WorkerW became ready; deferring to auto-recovery.");
+        } else {
+            // Settle window so Windows 11 24H2 RaisedDesktop finishes creating SHELLDLL_DefView.
+            thread::sleep(Duration::from_millis(800));
+        }
     }
 
     let mut eng = WallpaperEngine::new(cfg.settings.igpu_first);
@@ -176,17 +270,20 @@ fn main() {
     let wake_handle: Option<HANDLE> = single_instance.as_ref().map(|g| g.activate_event());
     let mut last_progman = desktop::current_progman_hwnd();
     let mut last_housekeeping = Instant::now();
+    let mut respawn_backoff = RespawnBackoff::new();
 
     'main_loop: loop {
         let fired_hotkeys = desktop::pump_thread_messages_with_hotkeys();
         for hk in fired_hotkeys {
             if hk == HOTKEY_PAUSE_ID {
-                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let mut st_guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let st = &mut *st_guard;
                 let next = !st.engine.global_paused;
                 let cfg_c = st.config.clone();
                 st.engine.set_global_paused(next, &cfg_c);
             } else if hk == HOTKEY_NEXT_ID {
-                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let mut st_guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let st = &mut *st_guard;
                 st.engine.refresh_monitors();
                 let mons = st.engine.monitors.clone();
                 if advance_next_wallpaper(&mut st.config, &mons).is_some() {
@@ -231,12 +328,14 @@ fn main() {
                         ui_session = UiSession::open(port, &session_token, shared.clone()).ok();
                     }
                 } else if ev_id == th.pause_id {
-                    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut st_guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let st = &mut *st_guard;
                     let next = !st.engine.global_paused;
                     let cfg_c = st.config.clone();
                     st.engine.set_global_paused(next, &cfg_c);
                 } else if ev_id == th.next_id {
-                    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut st_guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let st = &mut *st_guard;
                     st.engine.refresh_monitors();
                     let mons = st.engine.monitors.clone();
                     if advance_next_wallpaper(&mut st.config, &mons).is_some() {
@@ -246,7 +345,8 @@ fn main() {
                         wp_scheduler.reset_timer();
                     }
                 } else if ev_id == th.stop_id {
-                    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut st_guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let st = &mut *st_guard;
                     st.config.assignments.clear();
                     let _ = save_config(&st.config);
                     st.engine.stop_all();
@@ -267,13 +367,38 @@ fn main() {
             }
 
             let desired_lang = {
-                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let mut st_guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let st = &mut *st_guard;
                 st.engine.reap_retiring();
                 hotkey_mgr.sync(&st.config.settings.hotkeys);
 
                 if progman_restarted && !st.config.assignments.is_empty() {
+                    respawn_backoff.reset();
                     let cfg_c = st.config.clone();
                     st.engine.force_respawn_all(&cfg_c);
+                } else if !st.config.assignments.is_empty() && !st.engine.app_stopped {
+                    respawn_backoff.sync_assignments(&st.config.assignments);
+                    if st.engine.monitor_layout_changed() {
+                        respawn_backoff.reset();
+                        let cfg_c = st.config.clone();
+                        st.engine.sync_from_config(&cfg_c);
+                    } else if st.engine.has_missing_or_dead_workers(&st.config) {
+                        let now = Instant::now();
+                        if respawn_backoff.should_retry(now) {
+                            let cfg_c = st.config.clone();
+                            st.engine.sync_from_config(&cfg_c);
+                            let err_detail = st
+                                .engine
+                                .get_last_error()
+                                .unwrap_or_else(|| "worker exited or missing".into());
+                            log_startup_issue(&format!(
+                                "Auto-recovery attempt {}/{}: {}",
+                                respawn_backoff.attempts, respawn_backoff.max_attempts, err_detail
+                            ));
+                        }
+                    } else {
+                        respawn_backoff.note_healthy(Instant::now());
+                    }
                 }
 
                 let mons = st.engine.monitors.clone();
@@ -374,5 +499,33 @@ mod tests {
         assert_eq!(clone_count_before, iters);
         assert_eq!(clone_count_after, 0);
         assert!(dur_after < dur_before);
+    }
+
+    #[test]
+    fn respawn_backoff_caps_retries_and_resets_on_health_or_assignment_change() {
+        let mut rb = RespawnBackoff::new();
+        let mut assigns = HashMap::new();
+        assigns.insert("mon-1".into(), "wp-a".into());
+        rb.sync_assignments(&assigns);
+
+        let t0 = Instant::now();
+        assert!(rb.should_retry(t0));
+        assert!(!rb.should_retry(t0 + Duration::from_secs(1)));
+
+        assert!(rb.should_retry(t0 + Duration::from_secs(3)));
+        assert!(rb.should_retry(t0 + Duration::from_secs(6)));
+        assert!(rb.should_retry(t0 + Duration::from_secs(9)));
+        assert!(rb.should_retry(t0 + Duration::from_secs(12)));
+        assert!(!rb.should_retry(t0 + Duration::from_secs(20)));
+
+        assigns.insert("mon-1".into(), "wp-b".into());
+        rb.sync_assignments(&assigns);
+        assert!(rb.should_retry(t0 + Duration::from_secs(21)));
+        assert_eq!(rb.attempts, 1);
+
+        rb.note_healthy(t0 + Duration::from_secs(22));
+        assert_eq!(rb.attempts, 1);
+        rb.note_healthy(t0 + Duration::from_secs(33));
+        assert_eq!(rb.attempts, 0);
     }
 }

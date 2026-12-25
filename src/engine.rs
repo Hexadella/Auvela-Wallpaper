@@ -193,6 +193,57 @@ impl WallpaperEngine {
         self.monitors = enumerate_monitors();
     }
 
+    pub fn monitor_layout_changed(&self) -> bool {
+        let live = enumerate_monitors();
+        !live.is_empty() && monitor_layouts_differ(&self.monitors, &live)
+    }
+
+    fn expected_worker_count(&self, cfg: &AppConfig) -> usize {
+        let has_item = |id: &str| cfg.items.iter().any(|i| i.id == id);
+        match cfg.monitor_mode {
+            MonitorMode::Span => self
+                .monitors
+                .first()
+                .and_then(|p| cfg.assignments.get(&p.id))
+                .filter(|id| has_item(id))
+                .map(|_| 1)
+                .unwrap_or(0),
+            MonitorMode::Clone => self
+                .monitors
+                .first()
+                .and_then(|p| cfg.assignments.get(&p.id))
+                .filter(|id| has_item(id))
+                .map(|_| self.monitors.len())
+                .unwrap_or(0),
+            MonitorMode::PerMonitor => self
+                .monitors
+                .iter()
+                .filter(|m| {
+                    cfg.assignments
+                        .get(&m.id)
+                        .map(|id| has_item(id))
+                        .unwrap_or(false)
+                })
+                .count(),
+        }
+    }
+
+    /// Returns true when at least one assigned wallpaper worker has exited or failed to spawn.
+    pub fn has_missing_or_dead_workers(&mut self, cfg: &AppConfig) -> bool {
+        if self.app_stopped || cfg.assignments.is_empty() {
+            return false;
+        }
+        if self
+            .workers
+            .values_mut()
+            .any(|w| w.child.try_wait().ok().flatten().is_some())
+        {
+            return true;
+        }
+        let expected = self.expected_worker_count(cfg);
+        expected > 0 && self.workers.len() < expected
+    }
+
     pub fn has_active_workers(&self) -> bool {
         !self.workers.is_empty()
     }
@@ -535,5 +586,52 @@ impl WallpaperEngine {
 impl Drop for WallpaperEngine {
     fn drop(&mut self) {
         self.stop_all();
+    }
+}
+
+fn monitor_layouts_differ(a: &[MonitorInfo], b: &[MonitorInfo]) -> bool {
+    if a.len() != b.len() {
+        return true;
+    }
+    a.iter().zip(b.iter()).any(|(x, y)| {
+        x.id != y.id
+            || x.x != y.x
+            || x.y != y.y
+            || x.width != y.width
+            || x.height != y.height
+            || x.is_primary != y.is_primary
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::monitor_layouts_differ;
+    use crate::desktop::MonitorInfo;
+
+    fn mon(id: &str, x: i32, w: i32, h: i32, primary: bool) -> MonitorInfo {
+        MonitorInfo {
+            id: id.into(),
+            device_name: id.into(),
+            label: id.into(),
+            x,
+            y: 0,
+            width: w,
+            height: h,
+            is_primary: primary,
+        }
+    }
+
+    #[test]
+    fn monitor_layout_diff_detects_resolution_and_count_changes() {
+        let one = vec![mon("mon-1", 0, 1920, 1080, true)];
+        let one_same = vec![mon("mon-1", 0, 1920, 1080, true)];
+        let one_scaled = vec![mon("mon-1", 0, 2560, 1440, true)];
+        let two = vec![
+            mon("mon-1", 0, 1920, 1080, true),
+            mon("mon-2", 1920, 1440, 900, false),
+        ];
+        assert!(!monitor_layouts_differ(&one, &one_same));
+        assert!(monitor_layouts_differ(&one, &one_scaled));
+        assert!(monitor_layouts_differ(&one, &two));
     }
 }
