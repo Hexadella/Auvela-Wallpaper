@@ -3,6 +3,7 @@ use crate::desktop::{
     enable_dpi_awareness, lower_thread_priority, pump_thread_messages, signal_named_event,
     trim_process_memory, EmbeddedHost, SurfaceHint,
 };
+use crate::image_backend;
 use crate::mpv_backend::MpvPlayer;
 use crate::shader_backend::{self, RenderControl};
 use crate::web_backend;
@@ -146,7 +147,7 @@ pub fn run_isolated_worker() {
     });
 
     let hint = match cfg.kind {
-        WallpaperKind::Web => SurfaceHint::Layered,
+        WallpaperKind::Web | WallpaperKind::Image => SurfaceHint::Layered,
         _ => SurfaceHint::DirectComposition,
     };
     let start_visible = matches!(cfg.kind, WallpaperKind::Video | WallpaperKind::Web);
@@ -179,12 +180,11 @@ pub fn run_isolated_worker() {
             control,
             cfg.ready_event.clone(),
         ),
-        WallpaperKind::Image => shader_backend::run_image_loop(
+        WallpaperKind::Image => image_backend::run_image_loop(
             &host,
             cfg.width.max(1) as u32,
             cfg.height.max(1) as u32,
             cfg.source_path,
-            cfg.igpu_first,
             stop.clone(),
             control,
             cfg.ready_event.clone(),

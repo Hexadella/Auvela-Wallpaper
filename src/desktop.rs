@@ -1,14 +1,16 @@
 use serde::Serialize;
 use std::mem::size_of;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{BOOL, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
 };
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, InvalidateRect, MapWindowPoints, RedrawWindow, HDC,
-    HMONITOR, MONITORINFOEXW, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW,
+    BeginPaint, BitBlt, CreateCompatibleDC, DeleteDC, EndPaint, EnumDisplayMonitors,
+    GetMonitorInfoW, InvalidateRect, MapWindowPoints, RedrawWindow, SelectObject, HDC, HGDIOBJ,
+    HMONITOR, MONITORINFOEXW, PAINTSTRUCT, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE,
+    RDW_UPDATENOW, SRCCOPY,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{GetProcessHeap, HeapCompact, HEAP_FLAGS};
@@ -30,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_HIDEWINDOW,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, WINDOWPOS,
     WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY, WM_ERASEBKGND, WM_HOTKEY, WM_MOUSEACTIVATE,
-    WM_NCHITTEST, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN,
+    WM_NCHITTEST, WM_PAINT, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN,
     WS_CLIPSIBLINGS, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
     WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME, WS_VISIBLE,
 };
@@ -462,6 +464,12 @@ fn map_screen_to_parent(parent: HWND, x: i32, y: i32, w: i32, h: i32) -> (i32, i
 }
 
 static NEXT_CLASS_ID: AtomicUsize = AtomicUsize::new(1);
+static STATIC_IMAGE_HBITMAP: AtomicIsize = AtomicIsize::new(0);
+
+/// Sets (or clears with 0) the GDI HBITMAP painted during WM_PAINT for static image workers.
+pub fn set_static_paint_bitmap(hbitmap_raw: isize) {
+    STATIC_IMAGE_HBITMAP.store(hbitmap_raw, Ordering::Release);
+}
 
 unsafe extern "system" fn wallpaper_wnd_proc(
     hwnd: HWND,
@@ -473,6 +481,39 @@ unsafe extern "system" fn wallpaper_wnd_proc(
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATEANDEAT as isize),
         WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
         WM_ERASEBKGND => LRESULT(1),
+        WM_PAINT => {
+            let hbmp = STATIC_IMAGE_HBITMAP.load(Ordering::Acquire);
+            if hbmp != 0 {
+                let mut ps = PAINTSTRUCT::default();
+                let hdc = BeginPaint(hwnd, &mut ps);
+                if !hdc.0.is_null() {
+                    let mem_dc = CreateCompatibleDC(hdc);
+                    if !mem_dc.0.is_null() {
+                        let old = SelectObject(mem_dc, HGDIOBJ(hbmp as *mut std::ffi::c_void));
+                        let w = (ps.rcPaint.right - ps.rcPaint.left).max(0);
+                        let h = (ps.rcPaint.bottom - ps.rcPaint.top).max(0);
+                        if w > 0 && h > 0 {
+                            let _ = BitBlt(
+                                hdc,
+                                ps.rcPaint.left,
+                                ps.rcPaint.top,
+                                w,
+                                h,
+                                mem_dc,
+                                ps.rcPaint.left,
+                                ps.rcPaint.top,
+                                SRCCOPY,
+                            );
+                        }
+                        let _ = SelectObject(mem_dc, old);
+                        let _ = DeleteDC(mem_dc);
+                    }
+                    let _ = EndPaint(hwnd, &ps);
+                }
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_WINDOWPOSCHANGING => {
             let wp = lparam.0 as *mut WINDOWPOS;
             if !wp.is_null() {

@@ -6,6 +6,7 @@ mod config;
 mod desktop;
 mod engine;
 mod hotkeys;
+mod image_backend;
 mod instance;
 mod ipc;
 mod mpv_backend;
