@@ -22,6 +22,8 @@ pub struct PauseSnapshot {
     pub paused: bool,
     pub stop_and_free_ram: bool,
     pub reason: Option<String>,
+    /// When `pause_per_monitor` is enabled, identifies the exact occluded monitor rect `(x, y, w, h)`.
+    pub paused_monitor_rect: Option<(i32, i32, i32, i32)>,
 }
 
 pub fn evaluate_auto_pause(settings: &Settings) -> PauseSnapshot {
@@ -30,6 +32,7 @@ pub fn evaluate_auto_pause(settings: &Settings) -> PauseSnapshot {
             paused: true,
             stop_and_free_ram: false,
             reason: Some("Screen locked".into()),
+            paused_monitor_rect: None,
         };
     }
 
@@ -38,6 +41,7 @@ pub fn evaluate_auto_pause(settings: &Settings) -> PauseSnapshot {
             paused: true,
             stop_and_free_ram: false,
             reason: Some("On battery".into()),
+            paused_monitor_rect: None,
         };
     }
 
@@ -58,11 +62,13 @@ pub fn evaluate_auto_pause(settings: &Settings) -> PauseSnapshot {
                             paused: true,
                             stop_and_free_ram: true,
                             reason: Some(format!("Stopped for {}", exe)),
+                            paused_monitor_rect: None,
                         },
                         AppRuleAction::Pause => PauseSnapshot {
                             paused: true,
                             stop_and_free_ram: false,
                             reason: Some(format!("Paused for {}", exe)),
+                            paused_monitor_rect: None,
                         },
                         AppRuleAction::Keep => PauseSnapshot::default(),
                     };
@@ -72,13 +78,18 @@ pub fn evaluate_auto_pause(settings: &Settings) -> PauseSnapshot {
     }
 
     if settings.pause_fullscreen || settings.pause_maximized {
-        if let Some(reason) =
+        if let Some((reason, mon_rect)) =
             check_foreground_occlusion(settings.pause_fullscreen, settings.pause_maximized)
         {
             return PauseSnapshot {
                 paused: true,
                 stop_and_free_ram: false,
                 reason: Some(reason),
+                paused_monitor_rect: if settings.pause_per_monitor {
+                    Some(mon_rect)
+                } else {
+                    None
+                },
             };
         }
     }
@@ -145,7 +156,10 @@ fn is_workstation_locked() -> bool {
     }
 }
 
-fn check_foreground_occlusion(check_fullscreen: bool, check_maximized: bool) -> Option<String> {
+fn check_foreground_occlusion(
+    check_fullscreen: bool,
+    check_maximized: bool,
+) -> Option<(String, (i32, i32, i32, i32))> {
     // SAFETY: Read-only Win32 window/monitor geometry queries with valid stack buffers.
     unsafe {
         let fg: HWND = GetForegroundWindow();
@@ -189,17 +203,18 @@ fn check_foreground_occlusion(check_fullscreen: bool, check_maximized: bool) -> 
         }
 
         let mr = mon_info.rcMonitor;
+        let mon_rect = (mr.left, mr.top, mr.right - mr.left, mr.bottom - mr.top);
         let covers_screen = win_rect.left <= mr.left
             && win_rect.top <= mr.top
             && win_rect.right >= mr.right
             && win_rect.bottom >= mr.bottom;
 
         if check_fullscreen && covers_screen {
-            return Some("Fullscreen app active".into());
+            return Some(("Fullscreen app active".into(), mon_rect));
         }
 
         if check_maximized && IsZoomed(fg).as_bool() {
-            return Some("Maximized window active".into());
+            return Some(("Maximized window active".into(), mon_rect));
         }
     }
     None

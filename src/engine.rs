@@ -153,6 +153,7 @@ pub struct WallpaperEngine {
     pub monitors: Vec<MonitorInfo>,
     pub global_paused: bool,
     pub auto_paused: bool,
+    pub auto_paused_monitor_rect: Option<(i32, i32, i32, i32)>,
     pub app_stopped: bool,
     pub smart_muted: bool,
     pub pause_reason: Option<String>,
@@ -173,6 +174,7 @@ impl WallpaperEngine {
             monitors: enumerate_monitors(),
             global_paused: false,
             auto_paused: false,
+            auto_paused_monitor_rect: None,
             app_stopped: false,
             smart_muted: false,
             pause_reason: None,
@@ -268,8 +270,21 @@ impl WallpaperEngine {
         pids
     }
 
-    pub fn effective_paused(&self) -> bool {
-        self.global_paused || self.auto_paused
+    pub fn effective_paused_for_rect(&self, rect: (i32, i32, i32, i32)) -> bool {
+        if self.global_paused {
+            return true;
+        }
+        if !self.auto_paused {
+            return false;
+        }
+        match self.auto_paused_monitor_rect {
+            Some((px, py, pw, ph)) => {
+                let (wx, wy, ww, wh) = rect;
+                rect == (px, py, pw, ph)
+                    || (wx <= px && wy <= py && wx + ww >= px + pw && wy + wh >= py + ph)
+            }
+            None => true,
+        }
     }
 
     pub fn get_last_error(&self) -> Option<String> {
@@ -343,7 +358,6 @@ impl WallpaperEngine {
             }
         }
 
-        let paused = self.effective_paused();
         let smart_muted = self.smart_muted;
         let preferred_gpu = if cfg.settings.igpu_first {
             self.gpu_raw_name.clone()
@@ -352,6 +366,7 @@ impl WallpaperEngine {
         };
 
         for (key, ((x, y, w, h), item)) in desired {
+            let paused = self.effective_paused_for_rect((x, y, w, h));
             let update_msg = WorkerControlMsg::Update {
                 paused,
                 speed: item.speed,
@@ -424,9 +439,17 @@ impl WallpaperEngine {
         trim_process_memory();
     }
 
-    pub fn apply_pause_state(&mut self, auto_paused: bool, app_stopped: bool, reason: Option<String>, cfg: &AppConfig) {
+    pub fn apply_pause_state(
+        &mut self,
+        auto_paused: bool,
+        app_stopped: bool,
+        reason: Option<String>,
+        paused_monitor_rect: Option<(i32, i32, i32, i32)>,
+        cfg: &AppConfig,
+    ) {
         let was_stopped = self.app_stopped;
         self.auto_paused = auto_paused;
+        self.auto_paused_monitor_rect = if auto_paused { paused_monitor_rect } else { None };
         self.app_stopped = app_stopped;
         self.pause_reason = reason;
 
@@ -460,10 +483,13 @@ impl WallpaperEngine {
     }
 
     fn broadcast_control_updates(&mut self, cfg: &AppConfig) {
-        let paused = self.effective_paused();
         let smart_muted = self.smart_muted;
+        let global_paused = self.global_paused;
+        let auto_paused = self.auto_paused;
+        let mon_rect = self.auto_paused_monitor_rect;
         for worker in self.workers.values_mut() {
             if let Some(item) = cfg.items.iter().find(|i| i.id == worker.item_id) {
+                let paused = compute_effective_paused(global_paused, auto_paused, mon_rect, worker.rect);
                 let msg = WorkerControlMsg::Update {
                     paused,
                     speed: item.speed,
@@ -589,6 +615,28 @@ impl Drop for WallpaperEngine {
     }
 }
 
+fn compute_effective_paused(
+    global_paused: bool,
+    auto_paused: bool,
+    paused_monitor_rect: Option<(i32, i32, i32, i32)>,
+    worker_rect: (i32, i32, i32, i32),
+) -> bool {
+    if global_paused {
+        return true;
+    }
+    if !auto_paused {
+        return false;
+    }
+    match paused_monitor_rect {
+        Some((px, py, pw, ph)) => {
+            let (wx, wy, ww, wh) = worker_rect;
+            worker_rect == (px, py, pw, ph)
+                || (wx <= px && wy <= py && wx + ww >= px + pw && wy + wh >= py + ph)
+        }
+        None => true,
+    }
+}
+
 fn monitor_layouts_differ(a: &[MonitorInfo], b: &[MonitorInfo]) -> bool {
     if a.len() != b.len() {
         return true;
@@ -605,7 +653,7 @@ fn monitor_layouts_differ(a: &[MonitorInfo], b: &[MonitorInfo]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::monitor_layouts_differ;
+    use super::{compute_effective_paused, monitor_layouts_differ};
     use crate::desktop::MonitorInfo;
 
     fn mon(id: &str, x: i32, w: i32, h: i32, primary: bool) -> MonitorInfo {
@@ -633,5 +681,25 @@ mod tests {
         assert!(!monitor_layouts_differ(&one, &one_same));
         assert!(monitor_layouts_differ(&one, &one_scaled));
         assert!(monitor_layouts_differ(&one, &two));
+    }
+
+    #[test]
+    fn per_monitor_auto_pause_only_pauses_occluded_screen() {
+        let mon1 = (0, 0, 1920, 1080);
+        let mon2 = (1920, 0, 1440, 900);
+        let span = (0, 0, 3360, 1080);
+
+        // Per-monitor occlusion on mon1 pauses mon1 and span, leaves mon2 playing
+        assert!(compute_effective_paused(false, true, Some(mon1), mon1));
+        assert!(!compute_effective_paused(false, true, Some(mon1), mon2));
+        assert!(compute_effective_paused(false, true, Some(mon1), span));
+
+        // Global auto-pause (e.g. battery/lock or per-monitor disabled) pauses all screens
+        assert!(compute_effective_paused(false, true, None, mon1));
+        assert!(compute_effective_paused(false, true, None, mon2));
+
+        // Manual global pause overrides everything
+        assert!(compute_effective_paused(true, false, None, mon2));
+        assert!(!compute_effective_paused(false, false, Some(mon1), mon1));
     }
 }

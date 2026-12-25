@@ -880,6 +880,7 @@
         ap_max: 'When a window is maximized', ap_max_desc: 'Pauses wallpaper when a maximized app covers the screen.',
         ap_bat: 'When on battery power', ap_bat_desc: 'Automatically pauses when laptop charger is unplugged.',
         ap_lock: 'When screen is locked', ap_lock_desc: 'Stops rendering while Windows is locked.',
+        ap_per_mon: 'Pause only the covered monitor', ap_per_mon_desc: 'On multi-monitor setups, fullscreen/maximized apps only pause their own screen while other monitors keep playing.',
         sec_storage: 'App storage (library/)', storage_folder: 'Managed wallpaper storage', open_folder: 'Open folder',
         storage_empty: 'No uploaded wallpapers stored in app library yet.',
         stored_in_app: 'Stored in app (safe to delete downloads)', external_link: 'External file (not copied yet)',
@@ -950,6 +951,7 @@
         ap_max: 'Saat jendela maximized', ap_max_desc: 'Menjeda wallpaper saat jendela aplikasi dimaksimalkan.',
         ap_bat: 'Saat mode baterai', ap_bat_desc: 'Otomatis menjeda saat charger laptop dilepas.',
         ap_lock: 'Saat layar terkunci', ap_lock_desc: 'Berhenti merender ketika Windows dikunci.',
+        ap_per_mon: 'Jeda hanya monitor yang tertutup', ap_per_mon_desc: 'Di multi-monitor, aplikasi fullscreen/maximized hanya menjeda layar tersebut sementara monitor lain tetap aktif.',
         sec_storage: 'Penyimpanan aplikasi (library/)', storage_folder: 'Folder penyimpanan wallpaper', open_folder: 'Buka folder',
         storage_empty: 'Belum ada wallpaper unggahan tersimpan di folder aplikasi.',
         stored_in_app: 'Tersimpan di aplikasi (aman hapus file unduhan)', external_link: 'File luar (belum disalin)',
@@ -1020,6 +1022,7 @@
         ap_max: '窗口最大化时', ap_max_desc: '有应用窗口最大化覆盖桌面时暂停壁纸。',
         ap_bat: '使用电池供电时', ap_bat_desc: '拔掉电源时自动暂停壁纸。',
         ap_lock: '锁屏时', ap_lock_desc: 'Windows 锁定屏幕时停止渲染。',
+        ap_per_mon: '仅暂停被遮挡的显示器', ap_per_mon_desc: '多屏环境下，全屏/最大化窗口仅暂停所在屏幕，其余显示器继续播放。',
         sec_storage: '应用存储 (library/)', storage_folder: '托管壁纸存储目录', open_folder: '打开目录',
         storage_empty: '应用目录中尚未存储上传的壁纸。',
         stored_in_app: '已存入应用目录（可安全删除原下载文件）', external_link: '外部文件链接（尚未复制到应用）',
@@ -1090,6 +1093,7 @@
         ap_max: 'Pencere büyütüldüğünde', ap_max_desc: 'Büyütülmüş pencere masaüstünü kaplarken duraklatır.',
         ap_bat: 'Pil modundayken', ap_bat_desc: 'Şarj kablosu çıkarıldığında otomatik duraklatır.',
         ap_lock: 'Ekran kilitliyken', ap_lock_desc: 'Windows kilitliyken render durur.',
+        ap_per_mon: 'Yalnızca kapalı monitörü duraklat', ap_per_mon_desc: 'Çoklu monitörde tam ekran/büyütülmüş uygulama yalnızca kendi ekranını duraklatır, diğer ekranlar oynamaya devam eder.',
         sec_storage: 'Uygulama depolaması (library/)', storage_folder: 'Yönetilen duvar kağıdı klasörü', open_folder: 'Klasörü aç',
         storage_empty: 'Uygulama klasöründe henüz yüklenen duvar kağıdı yok.',
         stored_in_app: 'Uygulamada saklı (indirilen dosya silinebilir)', external_link: 'Harici dosya (henüz kopyalanmadı)',
@@ -2047,6 +2051,7 @@
             ${row('pause_maximized', t('ap_max'), t('ap_max_desc'))}
             ${row('pause_battery', t('ap_bat'), t('ap_bat_desc'))}
             ${row('pause_locked', t('ap_lock'), t('ap_lock_desc'))}
+            ${row('pause_per_monitor', t('ap_per_mon'), t('ap_per_mon_desc'))}
           </section>
 
           <section class="settings-section" aria-label="App storage">

@@ -273,7 +273,8 @@ fn main() {
         let mut st = shared_watch.lock().unwrap_or_else(|e| e.into_inner());
         let pause_changed = st.engine.auto_paused != snap.paused
             || st.engine.app_stopped != snap.stop_and_free_ram
-            || st.engine.pause_reason != snap.reason;
+            || st.engine.pause_reason != snap.reason
+            || st.engine.auto_paused_monitor_rect != snap.paused_monitor_rect;
         let mute_changed = st.engine.smart_muted != other_audio;
         if pause_changed || mute_changed {
             let cfg_clone = st.config.clone();
@@ -282,6 +283,7 @@ fn main() {
                     snap.paused,
                     snap.stop_and_free_ram,
                     snap.reason,
+                    snap.paused_monitor_rect,
                     &cfg_clone,
                 );
             }

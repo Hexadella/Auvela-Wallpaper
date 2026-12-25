@@ -180,6 +180,8 @@ pub struct Settings {
     pub pause_maximized: bool,
     pub pause_battery: bool,
     pub pause_locked: bool,
+    #[serde(default)]
+    pub pause_per_monitor: bool,
     pub run_startup: bool,
     pub close_to_tray: bool,
     pub reduce_motion: bool,
@@ -211,6 +213,7 @@ impl Default for Settings {
             pause_maximized: false,
             pause_battery: false,
             pause_locked: true,
+            pause_per_monitor: false,
             run_startup: false,
             close_to_tray: true,
             reduce_motion: false,
