@@ -326,7 +326,14 @@ pub struct UiSession {
 }
 
 impl UiSession {
-    pub fn open(port: u16, shared: Arc<Mutex<SharedState>>) -> Result<Self, String> {
+    pub fn open(
+        port: u16,
+        session_token: &str,
+        shared: Arc<Mutex<SharedState>>,
+    ) -> Result<Self, String> {
+        if session_token.is_empty() || !session_token.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("Invalid session token".into());
+        }
         let window = UiWindow::new("Auvela Wallpaper", 1240, 820)?;
         let (w, h) = window.client_size();
         let bounds = Rect {
@@ -348,6 +355,11 @@ impl UiSession {
         let res_cb = drop_result.clone();
         let shared_cb = shared.clone();
 
+        let init_js = format!(
+            "(function(){{var t=\"{}\";if(typeof window.__auvelaSetToken===\"function\"){{window.__auvelaSetToken(t);}}else{{window.__AUVELA_BOOT_TOKEN__=t;}}}})();",
+            session_token
+        );
+
         let url = format!("http://127.0.0.1:{}/", port);
         let webview = Rc::new(
             WebViewBuilder::with_web_context(&mut web_context)
@@ -355,6 +367,7 @@ impl UiSession {
                 .with_bounds(bounds)
                 .with_background_color((14, 15, 18, 255))
                 .with_additional_browser_args(UI_BROWSER_ARGS)
+                .with_initialization_script_for_main_only(&init_js, true)
                 .with_navigation_handler(move |nav_url| is_allowed_ui_nav(&nav_url, port))
                 .with_new_window_req_handler(|_| false)
                 .with_drag_drop_handler(move |ev| match ev {

@@ -257,9 +257,9 @@ struct ImportPathReq {
     path: String,
 }
 
-pub fn start_server(shared: Arc<Mutex<SharedState>>) -> Result<u16, String> {
-    let (api_port, _, _) = start_server_with_info(shared)?;
-    Ok(api_port)
+pub fn start_server(shared: Arc<Mutex<SharedState>>) -> Result<(u16, String), String> {
+    let (api_port, _, token) = start_server_with_info(shared)?;
+    Ok((api_port, token))
 }
 
 fn start_server_with_info(
@@ -2175,9 +2175,8 @@ fn serve_ui_html(stream: &mut TcpStream, ctx: &ApiServerCtx) {
     match fs::read_to_string(&ui_path) {
         Ok(raw) => {
             let preview_origin = format!("http://127.0.0.1:{}", ctx.preview_port);
-            let rendered = raw
-                .replace("__AUVELA_SESSION_TOKEN__", &ctx.token)
-                .replace("__AUVELA_PREVIEW_ORIGIN__", &preview_origin);
+            // Never embed ctx.token in HTTP responses; UiSession injects it into the WebView2 main frame directly.
+            let rendered = raw.replace("__AUVELA_PREVIEW_ORIGIN__", &preview_origin);
             let csp = format!(
                 "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-src {} https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
                 preview_origin
@@ -2568,7 +2567,7 @@ mod tests {
         );
         assert_eq!(st_ui_samesite, 403);
 
-        // Valid top-level GET / returns UI with token, preview origin, CSP, and no allow-same-origin
+        // Valid top-level GET / returns UI with preview origin, CSP, no allow-same-origin, and NEVER leaks session token
         let (st_ui_ok, head_ui, body_ui) = send_http(
             api_port,
             &format!(
@@ -2580,9 +2579,19 @@ mod tests {
         assert!(head_ui.contains("X-Frame-Options: DENY"));
         assert!(head_ui.contains("Content-Security-Policy:"));
         assert!(!head_ui.contains("https: http:"));
-        assert!(body_ui.contains(&token));
+        assert!(!head_ui.contains(&token));
+        assert!(!body_ui.contains(&token));
         assert!(body_ui.contains(&format!("http://127.0.0.1:{}", preview_port)));
         assert!(!body_ui.contains("allow-same-origin"));
+
+        // Non-browser local TCP client calling GET / without Origin/Sec-Fetch-* also never receives the token
+        let (st_raw_ui, head_raw_ui, body_raw_ui) = send_http(
+            api_port,
+            &format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", api_port),
+        );
+        assert_eq!(st_raw_ui, 200);
+        assert!(!head_raw_ui.contains(&token));
+        assert!(!body_raw_ui.contains(&token));
 
         // Plaintext http:// remote URL import is rejected with 400
         let http_body = r#"{"path":"http://insecure.example/wallpaper.html"}"#;

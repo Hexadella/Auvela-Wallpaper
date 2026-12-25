@@ -98,8 +98,8 @@ fn main() {
     }));
     desktop::trim_process_memory();
 
-    let port = match ipc::start_server(shared.clone()) {
-        Ok(p) => p,
+    let (port, session_token) = match ipc::start_server(shared.clone()) {
+        Ok(v) => v,
         Err(e) => {
             eprintln!("[auvela-wallpaper] {}", e);
             return;
@@ -170,7 +170,7 @@ fn main() {
     let mut ui_session: Option<UiSession> = if start_minimized {
         None
     } else {
-        UiSession::open(port, shared.clone()).ok()
+        UiSession::open(port, &session_token, shared.clone()).ok()
     };
 
     let wake_handle: Option<HANDLE> = single_instance.as_ref().map(|g| g.activate_event());
@@ -220,7 +220,7 @@ fn main() {
                 if let Some(session) = ui_session.as_ref() {
                     session.focus();
                 } else {
-                    ui_session = UiSession::open(port, shared.clone()).ok();
+                    ui_session = UiSession::open(port, &session_token, shared.clone()).ok();
                 }
             }
             while let Some(ev_id) = tray::poll_menu_event() {
@@ -228,7 +228,7 @@ fn main() {
                     if let Some(session) = ui_session.as_ref() {
                         session.focus();
                     } else {
-                        ui_session = UiSession::open(port, shared.clone()).ok();
+                        ui_session = UiSession::open(port, &session_token, shared.clone()).ok();
                     }
                 } else if ev_id == th.pause_id {
                     let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -316,7 +316,7 @@ fn main() {
             if let Some(session) = ui_session.as_ref() {
                 session.focus();
             } else {
-                ui_session = UiSession::open(port, shared.clone()).ok();
+                ui_session = UiSession::open(port, &session_token, shared.clone()).ok();
             }
         }
     }

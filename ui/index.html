@@ -831,7 +831,11 @@
   <script>
     (() => {
     'use strict';
-    const __AUVELA_API_TOKEN = "__AUVELA_SESSION_TOKEN__";
+    let __AUVELA_API_TOKEN = '';
+    if (typeof window.__AUVELA_BOOT_TOKEN__ === 'string' && window.__AUVELA_BOOT_TOKEN__.length > 0) {
+      __AUVELA_API_TOKEN = window.__AUVELA_BOOT_TOKEN__;
+      delete window.__AUVELA_BOOT_TOKEN__;
+    }
     const __AUVELA_PREVIEW_ORIGIN = "__AUVELA_PREVIEW_ORIGIN__";
 
     const I18N = {
@@ -2417,13 +2421,27 @@
       }
     });
 
-    refreshState(true);
+    if (__AUVELA_API_TOKEN) {
+      refreshState(true);
+    } else {
+      Object.defineProperty(window, '__auvelaSetToken', {
+        configurable: true,
+        enumerable: false,
+        value: (tok) => {
+          if (typeof tok === 'string' && tok.length > 0 && !__AUVELA_API_TOKEN) {
+            __AUVELA_API_TOKEN = tok;
+            delete window.__auvelaSetToken;
+            refreshState(true);
+          }
+        }
+      });
+    }
     window.addEventListener('dragover', (e) => { e.preventDefault(); });
     window.addEventListener('drop', (e) => { e.preventDefault(); });
     window.addEventListener('resize', scaleWebFrames);
     document.addEventListener('visibilitychange', refreshVisibleWebFrames);
     window.addEventListener('focus', () => {
-      if (detailSheet.hidden && pathModal.hidden) refreshState(false);
+      if (__AUVELA_API_TOKEN && detailSheet.hidden && pathModal.hidden) refreshState(false);
     });
     })();
   </script>
