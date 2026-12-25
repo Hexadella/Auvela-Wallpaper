@@ -904,6 +904,9 @@
         fit_cover: 'Cover (fill screen)', fit_contain: 'Contain (keep ratio)', fit_stretch: 'Stretch',
         speed: 'Speed', volume: 'Audio volume', type_k: 'Type', res_k: 'Resolution', fps_k: 'Frame rate', ratio_k: 'Aspect ratio',
         shader_hue: 'Shader hue shift', shader_bright: 'Shader brightness', shader_intense: 'Effect / audio intensity', reset_shader: 'Reset shader look',
+        trim_title: 'Trim & Seamless Loop (FFmpeg)', trim_start: 'Start (sec)', trim_dur: 'Duration (2-60s)',
+        trim_xfade: '0.5s seamless crossfade loop', trim_btn: 'Create seamless loop', trim_busy: 'Processing video...',
+        toast_loop_ready: 'Seamless loop created and added to library.',
         disc_title: 'Discover Online Wallpapers', disc_sub: 'Browse animated HD video loops (Wikimedia Commons) or static HD/4K images (Wallhaven). Download & apply in 1 click, or drag & drop local files anytime.',
         disc_tab_videos: 'Live Videos', disc_tab_images: 'Static Images',
         disc_video_badge: 'Live Video', disc_static_badge: 'Static Image', disc_dl_apply: 'Download & Apply', disc_save: 'Save',
@@ -991,6 +994,9 @@
         fit_cover: 'Cover (penuh layar)', fit_contain: 'Contain (sesuai rasio)', fit_stretch: 'Stretch (regangkan)',
         speed: 'Kecepatan', volume: 'Volume audio', type_k: 'Tipe', res_k: 'Resolusi', fps_k: 'Frame rate', ratio_k: 'Rasio',
         shader_hue: 'Geser warna (Hue)', shader_bright: 'Kecerahan shader', shader_intense: 'Intensitas efek / audio', reset_shader: 'Reset tampilan shader',
+        trim_title: 'Potong & Seamless Loop (FFmpeg)', trim_start: 'Mulai (detik)', trim_dur: 'Durasi (2-60 dtk)',
+        trim_xfade: 'Crossfade mulus 0.5 detik di ujung loop', trim_btn: 'Buat loop mulus', trim_busy: 'Memproses video...',
+        toast_loop_ready: 'Loop mulus selesai dibuat dan masuk koleksi.',
         disc_title: 'Galeri Wallpaper Online', disc_sub: 'Jelajahi video animasi HD (Wikimedia Commons) atau foto statis HD/4K (Wallhaven). Klik Unduh & Terapkan 1 klik, atau seret & lepas file lokal kapan saja.',
         disc_tab_videos: 'Video Bergerak', disc_tab_images: 'Foto Statis',
         disc_video_badge: 'Video Bergerak', disc_static_badge: 'Foto Statis', disc_dl_apply: 'Unduh & Terapkan', disc_save: 'Simpan',
@@ -1078,6 +1084,9 @@
         fit_cover: '填充 (Cover)', fit_contain: '适应 (Contain)', fit_stretch: '拉伸 (Stretch)',
         speed: '播放速度', volume: '音量', type_k: '类型', res_k: '分辨率', fps_k: '帧率', ratio_k: '比例',
         shader_hue: '着色器色相偏移', shader_bright: '着色器亮度', shader_intense: '特效 / 音频强度', reset_shader: '重置着色器外观',
+        trim_title: '裁剪与无缝循环 (FFmpeg)', trim_start: '开始时间（秒）', trim_dur: '时长（2-60秒）',
+        trim_xfade: '0.5 秒首尾无缝淡入淡出', trim_btn: '生成无缝循环', trim_busy: '正在处理视频...',
+        toast_loop_ready: '无缝循环视频已生成并添加到图库。',
         disc_title: '在线发现壁纸', disc_sub: '浏览免费高清动态视频 (Wikimedia Commons) 或高清/4K 静态图片 (Wallhaven)，一键下载并应用，也可随时拖放本地文件。',
         disc_tab_videos: '动态视频', disc_tab_images: '静态图片',
         disc_video_badge: '动态视频', disc_static_badge: '静态图片', disc_dl_apply: '下载并应用', disc_save: '保存',
@@ -1165,6 +1174,9 @@
         fit_cover: 'Kapla (Cover)', fit_contain: 'Sığdır (Contain)', fit_stretch: 'Uzat (Stretch)',
         speed: 'Hız', volume: 'Ses düzeyi', type_k: 'Tür', res_k: 'Çözünürlük', fps_k: 'Kare hızı', ratio_k: 'En-boy oranı',
         shader_hue: 'Shader renk tonu', shader_bright: 'Shader parlaklığı', shader_intense: 'Efekt / ses yoğunluğu', reset_shader: 'Shader görünümünü sıfırla',
+        trim_title: 'Kırp & Kusursuz Döngü (FFmpeg)', trim_start: 'Başlangıç (sn)', trim_dur: 'Süre (2-60 sn)',
+        trim_xfade: '0.5 sn kusursuz geçiş döngüsü', trim_btn: 'Kusursuz döngü oluştur', trim_busy: 'Video işleniyor...',
+        toast_loop_ready: 'Kusursuz döngü oluşturuldu ve kütüphaneye eklendi.',
         disc_title: 'Çevrimiçi Duvar Kağıtlarını Keşfet', disc_sub: 'Ücretsiz HD hareketli videolar (Wikimedia Commons) veya HD/4K sabit görseller (Wallhaven) arasından tek tıkla indirip uygulayın.',
         disc_tab_videos: 'Hareketli Videolar', disc_tab_images: 'Sabit Görseller',
         disc_video_badge: 'Hareketli Video', disc_static_badge: 'Sabit Görsel', disc_dl_apply: 'İndir & Uygula', disc_save: 'Kaydet',
@@ -2482,6 +2494,25 @@
           <label for="sheetVol">${t('volume')} <span class="spec-v" id="sheetVolVal">${item.type === 'video' ? item.volume + '%' : 'N/A'}</span></label>
           <input type="range" id="sheetVol" min="0" max="100" step="5" value="${item.volume}" ${item.type !== 'video' ? 'disabled' : ''}>
         </div>
+        ${item.type === 'video' ? `
+          <div class="storage-box" style="gap:8px;">
+            <span class="spec-k">${t('trim_title')}</span>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div class="field-stack">
+                <label for="sheetTrimStart">${t('trim_start')}</label>
+                <input type="number" id="sheetTrimStart" class="field-input" min="0" max="3600" step="0.5" value="0">
+              </div>
+              <div class="field-stack">
+                <label for="sheetTrimDur">${t('trim_dur')}</label>
+                <input type="number" id="sheetTrimDur" class="field-input" min="2" max="60" step="1" value="10">
+              </div>
+            </div>
+            <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-muted); cursor:pointer;">
+              <input type="checkbox" id="sheetTrimXfade" checked> ${t('trim_xfade')}
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" id="sheetTrimRunBtn">${t('trim_btn')}</button>
+          </div>
+        ` : ''}
         ${item.type === 'shader' ? `
           <div class="field-stack">
             <label for="sheetShaderHue">${t('shader_hue')} <span class="spec-v" id="sheetShaderHueVal">${Math.round(item.shader_hue || 0)}°</span></label>
@@ -2544,6 +2575,27 @@
         vol.addEventListener('change', async (e) => {
           await api('/api/item/update', { id: item.id, volume: Number(e.target.value) });
           await refreshState();
+        });
+      }
+      const trimRunBtn = document.getElementById('sheetTrimRunBtn');
+      if (trimRunBtn) {
+        trimRunBtn.addEventListener('click', async () => {
+          trimRunBtn.disabled = true;
+          trimRunBtn.textContent = t('trim_busy');
+          try {
+            const start_sec = Number(document.getElementById('sheetTrimStart').value) || 0;
+            const duration_sec = Number(document.getElementById('sheetTrimDur').value) || 10;
+            const crossfade = !!document.getElementById('sheetTrimXfade').checked;
+            const added = await api('/api/video/trim-loop', { id: item.id, start_sec, duration_sec, crossfade });
+            ui.selectedId = added.id;
+            await refreshState(true);
+            openDetailSheet(added.id, lastFocus);
+            showToast(t('toast_loop_ready'));
+          } catch (err) {
+            showToast(err.message);
+            trimRunBtn.disabled = false;
+            trimRunBtn.textContent = t('trim_btn');
+          }
         });
       }
       if (item.type === 'shader') {

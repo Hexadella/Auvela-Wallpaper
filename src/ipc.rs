@@ -287,6 +287,19 @@ struct OpenReleaseReq {
     url: String,
 }
 
+#[derive(Deserialize)]
+struct TrimLoopReq {
+    id: String,
+    start_sec: f32,
+    duration_sec: f32,
+    #[serde(default = "default_trim_crossfade")]
+    crossfade: bool,
+}
+
+fn default_trim_crossfade() -> bool {
+    true
+}
+
 pub fn start_server(shared: Arc<Mutex<SharedState>>) -> Result<(u16, String), String> {
     let (api_port, _, token) = start_server_with_info(shared)?;
     Ok((api_port, token))
@@ -885,6 +898,16 @@ fn handle_api_client(
                 None => send_json(&mut stream, 200, &serde_json::json!({ "cancelled": true })),
             }
         }
+        ("POST", "/api/video/trim-loop") => {
+            if let Ok(req) = serde_json::from_slice::<TrimLoopReq>(&body) {
+                match create_trimmed_loop_item(&shared, &req) {
+                    Ok(item) => send_json(&mut stream, 200, &item),
+                    Err(e) => send_error(&mut stream, 400, &e),
+                }
+            } else {
+                send_error(&mut stream, 400, "Invalid trim-loop payload");
+            }
+        }
         _ => send_error(&mut stream, 404, "Not found"),
     }
 }
@@ -1392,6 +1415,161 @@ fn import_online_download(
 }
 
 const FFMPEG_PROTOCOL_WHITELIST: [&str; 2] = ["-protocol_whitelist", "file,crypto,data"];
+
+fn build_ffmpeg_trim_loop_args(
+    src: &Path,
+    out: &Path,
+    start_sec: f32,
+    duration_sec: f32,
+    crossfade: bool,
+) -> Result<Vec<String>, String> {
+    if !start_sec.is_finite() || !(0.0..=86_400.0).contains(&start_sec) {
+        return Err("Waktu mulai (start_sec) tidak valid.".into());
+    }
+    if !duration_sec.is_finite() || !(2.0..=60.0).contains(&duration_sec) {
+        return Err("Durasi loop harus antara 2 sampai 60 detik.".into());
+    }
+    let src_str = src.to_string_lossy().into_owned();
+    let out_str = out.to_string_lossy().into_owned();
+    let mut args: Vec<String> = vec![
+        FFMPEG_PROTOCOL_WHITELIST[0].to_string(),
+        FFMPEG_PROTOCOL_WHITELIST[1].to_string(),
+        "-y".to_string(),
+    ];
+
+    if crossfade {
+        let fade = 0.50f32;
+        let fetch_dur = duration_sec + fade;
+        let xfade_offset = (duration_sec - fade).max(0.5);
+        let filter = format!(
+            "[0:v]split[v1][v2];[v1]trim=start={fade:.2}:duration={dur:.2},setpts=PTS-STARTPTS[main];[v2]trim=start=0:duration={fade:.2},setpts=PTS-STARTPTS[head];[main][head]xfade=transition=fade:duration={fade:.2}:offset={off:.2},format=yuv420p[outv]",
+            fade = fade,
+            dur = duration_sec,
+            off = xfade_offset
+        );
+        args.extend([
+            "-ss".to_string(),
+            format!("{:.2}", start_sec),
+            "-t".to_string(),
+            format!("{:.2}", fetch_dur),
+            "-i".to_string(),
+            src_str,
+            "-filter_complex".to_string(),
+            filter,
+            "-map".to_string(),
+            "[outv]".to_string(),
+            "-c:v".to_string(),
+            "libx264".to_string(),
+            "-preset".to_string(),
+            "veryfast".to_string(),
+            "-crf".to_string(),
+            "20".to_string(),
+            "-an".to_string(),
+            "-movflags".to_string(),
+            "+faststart".to_string(),
+            out_str,
+        ]);
+    } else {
+        args.extend([
+            "-ss".to_string(),
+            format!("{:.2}", start_sec),
+            "-t".to_string(),
+            format!("{:.2}", duration_sec),
+            "-i".to_string(),
+            src_str,
+            "-c:v".to_string(),
+            "libx264".to_string(),
+            "-preset".to_string(),
+            "veryfast".to_string(),
+            "-crf".to_string(),
+            "20".to_string(),
+            "-pix_fmt".to_string(),
+            "yuv420p".to_string(),
+            "-c:a".to_string(),
+            "aac".to_string(),
+            "-b:a".to_string(),
+            "128k".to_string(),
+            "-movflags".to_string(),
+            "+faststart".to_string(),
+            out_str,
+        ]);
+    }
+    Ok(args)
+}
+
+fn create_trimmed_loop_item(
+    shared: &Arc<Mutex<SharedState>>,
+    req: &TrimLoopReq,
+) -> Result<WallpaperItem, String> {
+    let (src_path, orig_title) = {
+        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
+        let item = st
+            .config
+            .items
+            .iter()
+            .find(|i| i.id == req.id)
+            .ok_or_else(|| "Wallpaper video tidak ditemukan.".to_string())?;
+        if item.kind != WallpaperKind::Video {
+            return Err("Trim & Seamless Loop hanya tersedia untuk wallpaper Video.".into());
+        }
+        (PathBuf::from(&item.source_path), item.title.clone())
+    };
+    if !src_path.is_file() {
+        return Err("File video sumber tidak ditemukan di disk.".into());
+    }
+
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let tmp_dir = std::env::temp_dir().join("auvela-trim");
+    fs::create_dir_all(&tmp_dir).map_err(|e| format!("Gagal membuat folder temp trim: {}", e))?;
+    let tmp_out = tmp_dir.join(format!("loop-{}.mp4", stamp));
+
+    let args = build_ffmpeg_trim_loop_args(
+        &src_path,
+        &tmp_out,
+        req.start_sec,
+        req.duration_sec,
+        req.crossfade,
+    )?;
+
+    let status = Command::new("ffmpeg")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(&args)
+        .status()
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                "FFmpeg tidak ditemukan di PATH. Pasang FFmpeg terlebih dahulu untuk Trim & Seamless Loop.".to_string()
+            } else {
+                format!("Gagal menjalankan FFmpeg: {}", e)
+            }
+        })?;
+
+    if !status.success() || !tmp_out.is_file() {
+        let _ = fs::remove_file(&tmp_out);
+        return Err("FFmpeg gagal memproses video (pastikan durasi video cukup panjang).".into());
+    }
+
+    let res = register_local_file(shared, &tmp_out);
+    let _ = fs::remove_file(&tmp_out);
+
+    let mut item = res?;
+    let loop_title = if req.crossfade {
+        format!("{} (Seamless Loop)", orig_title)
+    } else {
+        format!("{} (Trimmed)", orig_title)
+    };
+    {
+        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(stored) = st.config.items.iter_mut().find(|i| i.id == item.id) {
+            stored.title = loop_title.clone();
+            item.title = loop_title;
+        }
+        let _ = save_config(&st.config);
+    }
+    Ok(item)
+}
 
 fn probe_video_dimensions(path: &Path) -> Option<(u32, u32)> {
     let out = Command::new("ffprobe")
@@ -2932,6 +3110,25 @@ mod tests {
         assert_eq!(exp.file_name().and_then(|n| n.to_str()), Some("explorer.exe"));
 
         assert_eq!(FFMPEG_PROTOCOL_WHITELIST, ["-protocol_whitelist", "file,crypto,data"]);
+    }
+
+    #[test]
+    fn ffmpeg_trim_loop_args_enforce_protocol_whitelist_and_crossfade_math() {
+        let src = Path::new(r"C:\Temp\in.mp4");
+        let out = Path::new(r"C:\Temp\out.mp4");
+
+        let args = build_ffmpeg_trim_loop_args(src, out, 3.5, 10.0, true).expect("valid crossfade");
+        assert_eq!(args[0], "-protocol_whitelist");
+        assert_eq!(args[1], "file,crypto,data");
+        assert!(args.iter().any(|a| a.contains("xfade=transition=fade:duration=0.50:offset=9.50")));
+
+        let plain = build_ffmpeg_trim_loop_args(src, out, 0.0, 5.0, false).expect("valid trim");
+        assert_eq!(plain[0], "-protocol_whitelist");
+        assert!(!plain.iter().any(|a| a.contains("xfade")));
+
+        assert!(build_ffmpeg_trim_loop_args(src, out, -1.0, 10.0, true).is_err());
+        assert!(build_ffmpeg_trim_loop_args(src, out, 0.0, 1.0, true).is_err());
+        assert!(build_ffmpeg_trim_loop_args(src, out, 0.0, 90.0, true).is_err());
     }
 
     fn build_real_zip(entries: &[(&str, u16, &[u8], u32)]) -> Vec<u8> {
