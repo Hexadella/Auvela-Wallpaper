@@ -12,7 +12,13 @@ use windows::Win32::Networking::WinHttp::{
 };
 
 const MAX_ONLINE_DOWNLOAD_BYTES: usize = 80 * 1024 * 1024;
-const ALLOWED_ONLINE_HOSTS: &[&str] = &["wallhaven.cc", "w.wallhaven.cc", "th.wallhaven.cc"];
+const ALLOWED_ONLINE_HOSTS: &[&str] = &[
+    "wallhaven.cc",
+    "w.wallhaven.cc",
+    "th.wallhaven.cc",
+    "commons.wikimedia.org",
+    "upload.wikimedia.org",
+];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct OnlineWallpaper {
@@ -23,6 +29,7 @@ pub struct OnlineWallpaper {
     pub download_url: String,
     pub file_size: u64,
     pub category: String,
+    pub media_kind: String,
 }
 
 struct WinHttpHandle(*mut c_void);
@@ -118,7 +125,7 @@ fn matches_expected_magic(ext: &str, bytes: &[u8]) -> bool {
 
 fn https_get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let (host, port, path) = parse_https_url(url)?;
-    let ua_w = to_wide("AuvelaWallpaper/1.1");
+    let ua_w = to_wide("AuvelaWallpaper/1.2 (https://github.com/Hexadella/Auvela-Wallpaper)");
     let host_w = to_wide(&host);
     let verb_w = to_wide("GET");
     let path_w = to_wide(&path);
@@ -272,11 +279,114 @@ pub fn search_wallhaven(query: &str, page: u32) -> Result<Vec<OnlineWallpaper>, 
                 download_url,
                 file_size,
                 category,
+                media_kind: "image".into(),
             });
         }
     }
 
     Ok(list)
+}
+
+fn clean_commons_title(raw: &str) -> String {
+    let stripped = raw.strip_prefix("File:").unwrap_or(raw);
+    let no_ext = stripped
+        .rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .unwrap_or(stripped);
+    let cleaned = no_ext.replace('_', " ");
+    let trimmed = cleaned.trim();
+    if trimmed.len() > 64 {
+        trimmed.chars().take(64).collect()
+    } else if trimmed.is_empty() {
+        "Live Video".into()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn parse_wikimedia_video_json(bytes: &[u8]) -> Result<Vec<OnlineWallpaper>, String> {
+    let val: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|e| format!("Invalid video gallery JSON: {}", e))?;
+    let mut list = Vec::new();
+
+    let Some(pages) = val
+        .get("query")
+        .and_then(|q| q.get("pages"))
+        .and_then(|p| p.as_array())
+    else {
+        return Ok(list);
+    };
+
+    for page in pages {
+        let page_id = page.get("pageid").and_then(|v| v.as_u64()).unwrap_or(0);
+        let raw_title = page.get("title").and_then(|v| v.as_str()).unwrap_or("");
+        let Some(info) = page
+            .get("imageinfo")
+            .and_then(|ii| ii.as_array())
+            .and_then(|arr| arr.first())
+        else {
+            continue;
+        };
+
+        let download_url = info.get("url").and_then(|v| v.as_str()).unwrap_or("");
+        let thumb_url = info.get("thumburl").and_then(|v| v.as_str()).unwrap_or("");
+        let mime = info.get("mime").and_then(|v| v.as_str()).unwrap_or("");
+        let width = info.get("width").and_then(|v| v.as_u64()).unwrap_or(0);
+        let height = info.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
+        let file_size = info.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+
+        let url_lower = download_url.to_ascii_lowercase();
+        let supported_video = mime.eq_ignore_ascii_case("video/webm")
+            || mime.eq_ignore_ascii_case("video/mp4")
+            || url_lower.ends_with(".webm")
+            || url_lower.ends_with(".mp4");
+        if !supported_video {
+            continue;
+        }
+        if width < 1280 || height == 0 || width <= height {
+            continue;
+        }
+        if file_size == 0 || file_size > MAX_ONLINE_DOWNLOAD_BYTES as u64 {
+            continue;
+        }
+        if parse_https_url(download_url).is_err() {
+            continue;
+        }
+        if thumb_url.is_empty() || parse_https_url(thumb_url).is_err() {
+            continue;
+        }
+
+        list.push(OnlineWallpaper {
+            id: format!("wm-{}", page_id),
+            title: clean_commons_title(raw_title),
+            resolution: format!("{}x{}", width, height),
+            thumb: thumb_url.to_string(),
+            download_url: download_url.to_string(),
+            file_size,
+            category: "commons".into(),
+            media_kind: "video".into(),
+        });
+    }
+
+    Ok(list)
+}
+
+/// Searches Wikimedia Commons public API (no API key required) for widescreen HD animated videos (.webm/.mp4).
+pub fn search_online_videos(query: &str, page: u32) -> Result<Vec<OnlineWallpaper>, String> {
+    let p = page.clamp(1, 20);
+    let offset = (p - 1) * 24;
+    let term = if query.trim().is_empty() {
+        "timelapse nature"
+    } else {
+        query.trim()
+    };
+    let gsrsearch = url_encode_query(&format!("{} filetype:video", term));
+    let url = format!(
+        "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit=24&gsroffset={}&gsrsearch={}&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=480",
+        offset, gsrsearch
+    );
+    let bytes = https_get_bytes(&url, 2 * 1024 * 1024)?;
+    parse_wikimedia_video_json(&bytes)
 }
 
 pub fn download_online_file(url: &str, dest_path: &Path) -> Result<u64, String> {
@@ -326,6 +436,19 @@ mod tests {
         assert_eq!(h3, "th.wallhaven.cc");
         assert_eq!(p3, 443);
 
+        let (h4, p4, _) =
+            parse_https_url("https://commons.wikimedia.org/w/api.php?action=query")
+                .expect("wikimedia api host");
+        assert_eq!(h4, "commons.wikimedia.org");
+        assert_eq!(p4, 443);
+
+        let (h5, p5, _) =
+            parse_https_url("https://upload.wikimedia.org/wikipedia/commons/a/ab/Aurora.webm")
+                .expect("wikimedia media host");
+        assert_eq!(h5, "upload.wikimedia.org");
+        assert_eq!(p5, 443);
+        assert!(parse_https_url("https://upload.wikimedia.org.evil.example/a.webm").is_err());
+
         // Non-HTTPS, non-443 ports, loopback/private IPs, spoofed hosts, userinfo rejected
         assert!(parse_https_url("http://w.wallhaven.cc/full/ab/x.jpg").is_err());
         assert!(parse_https_url("https://w.wallhaven.cc:8443/full/ab/x.jpg").is_err());
@@ -358,5 +481,82 @@ mod tests {
         assert!(!matches_expected_magic("webp", b"RIFF\x10\x00\x00\x00WAVE"));
         assert!(!matches_expected_magic("mp4", b"{\"secret\":\"token\"}"));
         assert!(!matches_expected_magic("exe", b"MZ\x90\x00\x03\x00"));
+    }
+
+    #[test]
+    fn parse_wikimedia_video_json_filters_hd_landscape_and_allowlisted_urls() {
+        let sample = r#"{
+            "query": {
+                "pages": [
+                    {
+                        "pageid": 101,
+                        "title": "File:Aurora_Borealis_Timelapse.webm",
+                        "imageinfo": [{
+                            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Aurora.webm",
+                            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Aurora.webm/480px--Aurora.webm.jpg",
+                            "mime": "video/webm",
+                            "width": 1920,
+                            "height": 1080,
+                            "size": 12500000
+                        }]
+                    },
+                    {
+                        "pageid": 102,
+                        "title": "File:Portrait_Phone.webm",
+                        "imageinfo": [{
+                            "url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Portrait.webm",
+                            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bc/Portrait.webm/480px.jpg",
+                            "mime": "video/webm",
+                            "width": 1080,
+                            "height": 1920,
+                            "size": 4000000
+                        }]
+                    },
+                    {
+                        "pageid": 103,
+                        "title": "File:Too_Big.webm",
+                        "imageinfo": [{
+                            "url": "https://upload.wikimedia.org/wikipedia/commons/c/cd/Big.webm",
+                            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cd/Big.webm/480px.jpg",
+                            "mime": "video/webm",
+                            "width": 3840,
+                            "height": 2160,
+                            "size": 120000000
+                        }]
+                    },
+                    {
+                        "pageid": 104,
+                        "title": "File:Evil_Host.webm",
+                        "imageinfo": [{
+                            "url": "https://evil.example/payload.webm",
+                            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/X.jpg",
+                            "mime": "video/webm",
+                            "width": 1920,
+                            "height": 1080,
+                            "size": 5000000
+                        }]
+                    },
+                    {
+                        "pageid": 105,
+                        "title": "File:Legacy_Ogg.ogv",
+                        "imageinfo": [{
+                            "url": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Old.ogv",
+                            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/Old.jpg",
+                            "mime": "application/ogg",
+                            "width": 1920,
+                            "height": 1080,
+                            "size": 5000000
+                        }]
+                    }
+                ]
+            }
+        }"#;
+
+        let items = parse_wikimedia_video_json(sample.as_bytes()).expect("parse sample");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "wm-101");
+        assert_eq!(items[0].title, "Aurora Borealis Timelapse");
+        assert_eq!(items[0].resolution, "1920x1080");
+        assert_eq!(items[0].media_kind, "video");
     }
 }

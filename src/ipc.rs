@@ -564,6 +564,7 @@ fn handle_api_client(
         ("GET", "/api/online/search") => {
             let mut q = String::new();
             let mut page = 1u32;
+            let mut source = String::new();
             for pair in query_str.split('&') {
                 if let Some((k, v)) = pair.split_once('=') {
                     let dec = crate::web_backend::percent_decode(&v.replace('+', " "));
@@ -571,10 +572,17 @@ fn handle_api_client(
                         q = dec;
                     } else if k == "page" {
                         page = dec.parse().unwrap_or(1);
+                    } else if k == "source" {
+                        source = dec;
                     }
                 }
             }
-            match crate::online::search_wallhaven(&q, page) {
+            let res = if source.eq_ignore_ascii_case("videos") {
+                crate::online::search_online_videos(&q, page)
+            } else {
+                crate::online::search_wallhaven(&q, page)
+            };
+            match res {
                 Ok(items) => send_json(&mut stream, 200, &serde_json::json!({ "items": items })),
                 Err(e) => send_error(&mut stream, 502, &e),
             }
