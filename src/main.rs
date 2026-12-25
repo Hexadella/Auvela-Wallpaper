@@ -4,6 +4,7 @@ mod accent;
 mod audio;
 mod autopause;
 mod backup;
+mod clock_overlay;
 mod config;
 mod desktop;
 mod engine;

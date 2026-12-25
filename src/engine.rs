@@ -166,6 +166,7 @@ pub struct WallpaperEngine {
     pub mpv_available: bool,
     pub last_error: Arc<Mutex<Option<String>>>,
     last_accent_item_id: Option<String>,
+    clock_overlay: Option<crate::clock_overlay::ClockOverlayController>,
 }
 
 impl WallpaperEngine {
@@ -188,6 +189,7 @@ impl WallpaperEngine {
             mpv_available: mpv_backend::is_available(),
             last_error: Arc::new(Mutex::new(None)),
             last_accent_item_id: None,
+            clock_overlay: None,
         }
     }
 
@@ -483,6 +485,28 @@ impl WallpaperEngine {
             self.last_accent_item_id = None;
         }
 
+        // Optional lightweight Win32 GDI clock & date overlay (0 MB when disabled or stopped).
+        if cfg.settings.clock_overlay.enabled && !self.app_stopped && !self.workers.is_empty() {
+            if let Some(m) = self.monitors.first() {
+                let rect = (m.x, m.y, m.width, m.height);
+                if let Some(ref ctrl) = self.clock_overlay {
+                    ctrl.update(
+                        cfg.settings.clock_overlay.clone(),
+                        rect,
+                        cfg.settings.language.clone(),
+                    );
+                } else {
+                    self.clock_overlay = Some(crate::clock_overlay::ClockOverlayController::start(
+                        cfg.settings.clock_overlay.clone(),
+                        rect,
+                        cfg.settings.language.clone(),
+                    ));
+                }
+            }
+        } else {
+            self.clock_overlay = None;
+        }
+
         trim_process_memory();
     }
 
@@ -565,6 +589,7 @@ impl WallpaperEngine {
         for mut ret in self.retiring.drain(..) {
             ret.worker.shutdown();
         }
+        self.clock_overlay = None;
     }
 
     pub fn stop_all(&mut self) {

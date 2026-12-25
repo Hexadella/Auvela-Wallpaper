@@ -172,6 +172,40 @@ fn default_language() -> String {
     "en".to_string()
 }
 
+fn default_clock_pos() -> String {
+    "top-right".to_string()
+}
+
+fn default_clock_opacity() -> u8 {
+    90
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ClockOverlayConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_clock_pos")]
+    pub position: String,
+    #[serde(default = "default_true")]
+    pub use_24h: bool,
+    #[serde(default = "default_true")]
+    pub show_date: bool,
+    #[serde(default = "default_clock_opacity")]
+    pub opacity: u8,
+}
+
+impl Default for ClockOverlayConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            position: default_clock_pos(),
+            use_24h: true,
+            show_date: true,
+            opacity: default_clock_opacity(),
+        }
+    }
+}
+
 impl Default for HotkeyConfig {
     fn default() -> Self {
         Self {
@@ -207,6 +241,8 @@ pub struct Settings {
     #[serde(default)]
     pub sync_windows_accent: bool,
     #[serde(default)]
+    pub clock_overlay: ClockOverlayConfig,
+    #[serde(default)]
     pub app_rules: Vec<AppRule>,
     #[serde(default)]
     pub playlist: PlaylistConfig,
@@ -235,6 +271,7 @@ impl Default for Settings {
             downscale_4k_on_import: false,
             web_keyboard_input: false,
             sync_windows_accent: false,
+            clock_overlay: ClockOverlayConfig::default(),
             app_rules: Vec::new(),
             playlist: PlaylistConfig::default(),
             schedule: DayNightConfig::default(),

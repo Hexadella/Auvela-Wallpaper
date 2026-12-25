@@ -454,7 +454,7 @@ fn find_classic_sibling_workerw() -> HWND {
     found
 }
 
-fn map_screen_to_parent(parent: HWND, x: i32, y: i32, w: i32, h: i32) -> (i32, i32, i32, i32) {
+pub(crate) fn map_screen_to_parent(parent: HWND, x: i32, y: i32, w: i32, h: i32) -> (i32, i32, i32, i32) {
     let mut pts = [POINT { x, y }, POINT { x: x + w, y: y + h }];
     // SAFETY: `pts` is a valid 2-element POINT array for MapWindowPoints.
     unsafe {
