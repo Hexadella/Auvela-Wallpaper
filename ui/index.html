@@ -858,6 +858,9 @@
         run_startup: 'Run at Windows startup', run_startup_desc: 'Starts minimized in tray and waits for Explorer shell before restoring wallpaper.',
         close_tray: 'Close to system tray', close_tray_desc: 'Tears down WebView2 completely on close (0 MB browser RAM) while keeping wallpaper active.',
         reduce_motion: 'Reduce UI animations', reduce_motion_desc: 'Disables interface transitions.',
+        upd_title: 'Application updates', upd_desc: 'Manual GitHub release check only. Zero background connections or telemetry.',
+        upd_btn: 'Check for updates', upd_checking: 'Checking...', upd_latest: 'You are on the latest version.',
+        upd_avail: 'New version available:', upd_open: 'Open GitHub Release', upd_err: 'Could not check updates:',
         sec_playlist: 'Playlist & Day/Night schedule',
         pl_enable: 'Auto-rotate playlist', pl_desc: 'Automatically cycle wallpapers on a timer.',
         pl_interval: 'Rotation interval', pl_shuffle: 'Shuffle order', pl_shuffle_desc: 'Pick a random wallpaper on each rotation.',
@@ -903,6 +906,7 @@
         toast_added: 'added to library.', toast_deleted: 'deleted permanently', toast_freed: 'freed',
         toast_dropped: 'file(s) imported into library.',
         builtins: {
+          'ember-pulse': ['Ember Pulse (Audio)', 'Audio-reactive WGSL GPU shader: acoustic ember rings and horizon waves driven in real time by Windows system audio.'],
           'copper-dunes': ['Copper Dunes', 'Real-time WGSL GPU shader: desert dusk contours with terracotta and obsidian highlights.'],
           'alpine-mist': ['Alpine Mist', 'Real-time WGSL GPU shader: layered dark pines and morning fog toward snow peaks.'],
           'glass-waves': ['Copper Glass Waves', 'Real-time WGSL GPU shader: smoked glass sheets and frosted copper edge refraction.'],
@@ -930,6 +934,9 @@
         run_startup: 'Jalankan saat Windows mulai', run_startup_desc: 'Berjalan di tray saat boot dan menunggu Explorer siap sebelum memulihkan wallpaper.',
         close_tray: 'Tutup ke system tray', close_tray_desc: 'Menghancurkan WebView2 saat jendela ditutup (0 MB RAM browser) sambil menjaga wallpaper tetap hidup.',
         reduce_motion: 'Kurangi animasi antarmuka', reduce_motion_desc: 'Menonaktifkan transisi antarmuka.',
+        upd_title: 'Pembaruan aplikasi', upd_desc: 'Cek rilis GitHub secara manual. Nol koneksi latar belakang dan nol telemetri.',
+        upd_btn: 'Cek pembaruan', upd_checking: 'Memeriksa...', upd_latest: 'Anda sudah memakai versi terbaru.',
+        upd_avail: 'Versi baru tersedia:', upd_open: 'Buka Halaman Rilis', upd_err: 'Gagal memeriksa pembaruan:',
         sec_playlist: 'Playlist & Jadwal Siang/Malam',
         pl_enable: 'Rotasi playlist otomatis', pl_desc: 'Ganti wallpaper otomatis sesuai interval waktu.',
         pl_interval: 'Interval rotasi', pl_shuffle: 'Urutan acak (Shuffle)', pl_shuffle_desc: 'Pilih wallpaper acak di setiap pergantian.',
@@ -975,6 +982,7 @@
         toast_added: 'ditambahkan ke koleksi.', toast_deleted: 'dihapus permanen', toast_freed: 'dibebaskan',
         toast_dropped: 'file berhasil diimpor ke koleksi.',
         builtins: {
+          'ember-pulse': ['Ember Pulse (Audio)', 'Shader GPU WGSL reaktif audio: cincin ember dan gelombang akustik yang bergerak langsung mengikuti suara sistem Windows.'],
           'copper-dunes': ['Bukit Pasir Tembaga', 'Shader GPU WGSL langsung: lengkungan gurun fajar dengan sorotan terakota dan obsidian.'],
           'alpine-mist': ['Kabut Hutan Alpen', 'Shader GPU WGSL langsung: lapisan cemara gelap dan kabut pagi menuju puncak salju.'],
           'glass-waves': ['Refraksi Kaca Tembaga', 'Shader GPU WGSL langsung: lembar kaca asap dan tembaga buram dengan pencahayaan tepi.'],
@@ -1002,6 +1010,9 @@
         run_startup: '随 Windows 自动启动', run_startup_desc: '开机最小化至托盘，等待桌面外壳就绪后自动恢复壁纸。',
         close_tray: '关闭窗口至系统托盘', close_tray_desc: '关闭窗口时彻底释放 WebView2（0 MB 浏览器内存），同时保持壁纸运行。',
         reduce_motion: '减少界面动画', reduce_motion_desc: '关闭界面过渡动画。',
+        upd_title: '检查更新', upd_desc: '仅手动检查 GitHub 发布页。零后台联网、零遥测。',
+        upd_btn: '检查更新', upd_checking: '正在检查...', upd_latest: '当前已是最新版本。',
+        upd_avail: '发现新版本：', upd_open: '打开发布页面', upd_err: '检查更新失败：',
         sec_playlist: '播放列表与日夜定时',
         pl_enable: '自动轮换播放列表', pl_desc: '按设定时间自动切换壁纸。',
         pl_interval: '切换间隔', pl_shuffle: '随机顺序', pl_shuffle_desc: '每次切换随机选择壁纸。',
@@ -1047,6 +1058,7 @@
         toast_added: '已添加到图库。', toast_deleted: '已永久删除', toast_freed: '已释放',
         toast_dropped: '个文件已导入图库。',
         builtins: {
+          'ember-pulse': ['余烬律动 (音频)', '音频响应 WGSL GPU 着色器：随 Windows 系统声音实时律动的余烬光环与声波。'],
           'copper-dunes': ['铜色沙丘', '实时 WGSL GPU 着色器：暖陶土与黑曜石色泽的黄昏沙丘线条。'],
           'alpine-mist': ['高山松雾', '实时 WGSL GPU 着色器：层叠冷杉与晨雾漫向雪峰。'],
           'glass-waves': ['铜色折射玻璃', '实时 WGSL GPU 着色器：烟熏玻璃与磨砂铜边缘光影。'],
@@ -1074,6 +1086,9 @@
         run_startup: 'Windows başlangıcında çalıştır', run_startup_desc: 'Tepside başlar ve duvar kağıdını geri yüklemeden önce Explorer kabuğunu bekler.',
         close_tray: 'Sistem tepsisine kapat', close_tray_desc: 'Pencere kapandığında WebView2 belleğini sıfırlar (0 MB) ve duvar kağıdını açık tutar.',
         reduce_motion: 'Arayüz animasyonlarını azalt', reduce_motion_desc: 'Arayüz geçişlerini kapatır.',
+        upd_title: 'Uygulama güncellemeleri', upd_desc: 'Yalnızca manuel GitHub sürüm kontrolü. Sıfır arka plan bağlantısı ve telemetri.',
+        upd_btn: 'Güncellemeleri kontrol et', upd_checking: 'Kontrol ediliyor...', upd_latest: 'En güncel sürümü kullanıyorsunuz.',
+        upd_avail: 'Yeni sürüm mevcut:', upd_open: 'GitHub Sürümünü Aç', upd_err: 'Güncelleme kontrolü başarısız:',
         sec_playlist: 'Oynatma Listesi & Gündüz/Gece',
         pl_enable: 'Otomatik duvar kağıdı döngüsü', pl_desc: 'Belirli aralıklarla duvar kağıdını değiştirir.',
         pl_interval: 'Değişim aralığı', pl_shuffle: 'Karışık sıra', pl_shuffle_desc: 'Her değişimde rastgele duvar kağıdı seçer.',
@@ -1119,6 +1134,7 @@
         toast_added: 'kütüphaneye eklendi.', toast_deleted: 'kalıcı olarak silindi', toast_freed: 'boşaltıldı',
         toast_dropped: 'dosya kütüphaneye aktarıldı.',
         builtins: {
+          'ember-pulse': ['Kor Nabzı (Ses)', 'Sese duyarlı WGSL GPU shader: Windows sistem sesine gerçek zamanlı tepki veren kor halkaları ve dalgalar.'],
           'copper-dunes': ['Bakır Kumullar', 'Gerçek zamanlı WGSL GPU shader: terakota ve obsidiyen tonlarında gün batımı kumulları.'],
           'alpine-mist': ['Alp Sisi', 'Gerçek zamanlı WGSL GPU shader: koyu çam katmanları ve karlı zirvelere uzanan sabah sisi.'],
           'glass-waves': ['Bakır Cam Dalgaları', 'Gerçek zamanlı WGSL GPU shader: füme cam katmanları ve buzlu bakır kenar kırılımı.'],
@@ -1144,7 +1160,10 @@
       onlineItems: null,
       onlineLoading: false,
       onlineError: '',
-      onlineDownloaded: {}
+      onlineDownloaded: {},
+      updateChecking: false,
+      updateResult: null,
+      updateError: ''
     };
 
     const mainContent = document.getElementById('mainContent');
@@ -1923,6 +1942,24 @@
             ${row('run_startup', t('run_startup'), t('run_startup_desc'))}
             ${row('close_to_tray', t('close_tray'), t('close_tray_desc'))}
             ${row('reduce_motion', t('reduce_motion'), t('reduce_motion_desc'))}
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">${t('upd_title')} (v${escHtml(ui.backend.app_version || '1.1.0')})</span>
+                <span class="setting-desc">${
+                  ui.updateError
+                    ? `<span style="color:var(--danger);">${escHtml(t('upd_err') + ' ' + ui.updateError)}</span>`
+                    : ui.updateResult
+                      ? (ui.updateResult.has_update
+                          ? `<strong style="color:var(--accent);">${escHtml(t('upd_avail'))} v${escHtml(ui.updateResult.latest_version)}</strong>`
+                          : `<span style="color:var(--ok);">${escHtml(t('upd_latest'))} (v${escHtml(ui.updateResult.latest_version)})</span>`)
+                      : t('upd_desc')
+                }</span>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                ${ui.updateResult && ui.updateResult.has_update ? `<button type="button" class="btn btn-primary btn-sm" id="openReleaseBtn">${t('upd_open')}</button>` : ''}
+                <button type="button" class="btn btn-secondary btn-sm" id="checkUpdateBtn" ${ui.updateChecking ? 'disabled' : ''}>${ui.updateChecking ? t('upd_checking') : t('upd_btn')}</button>
+              </div>
+            </div>
           </section>
 
           <section class="settings-section" aria-label="Playlist and schedule">
@@ -2123,6 +2160,32 @@
       };
 
       document.getElementById('langSelect').addEventListener('change', (e) => saveSettings(n => { n.language = e.target.value; }));
+      const checkUpdBtn = document.getElementById('checkUpdateBtn');
+      if (checkUpdBtn) {
+        checkUpdBtn.addEventListener('click', async () => {
+          ui.updateChecking = true;
+          ui.updateError = '';
+          renderSettings();
+          try {
+            ui.updateResult = await api('/api/update/check', {});
+          } catch (err) {
+            ui.updateResult = null;
+            ui.updateError = err.message || 'Network error';
+          }
+          ui.updateChecking = false;
+          renderSettings();
+        });
+      }
+      const openRelBtn = document.getElementById('openReleaseBtn');
+      if (openRelBtn && ui.updateResult && ui.updateResult.release_url) {
+        openRelBtn.addEventListener('click', async () => {
+          try {
+            await api('/api/update/open', { url: ui.updateResult.release_url });
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+      }
       document.getElementById('fpsSelect').addEventListener('change', (e) => saveSettings(n => { n.fps_limit = Number(e.target.value); }));
       mainContent.querySelectorAll('[data-setting]').forEach(btn => {
         btn.addEventListener('click', () => saveSettings(n => { n[btn.dataset.setting] = !n[btn.dataset.setting]; }));

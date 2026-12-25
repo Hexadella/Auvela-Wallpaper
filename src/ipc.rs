@@ -218,6 +218,7 @@ fn compute_storage_stats(items: &[WallpaperItem]) -> (HashMap<String, u64>, u64)
 
 #[derive(Serialize)]
 struct StateResponse<'a> {
+    app_version: &'static str,
     config: &'a AppConfig,
     monitors: &'a [crate::desktop::MonitorInfo],
     global_paused: bool,
@@ -273,6 +274,11 @@ struct ModeReq {
 #[derive(Deserialize)]
 struct ImportPathReq {
     path: String,
+}
+
+#[derive(Deserialize)]
+struct OpenReleaseReq {
+    url: String,
 }
 
 pub fn start_server(shared: Arc<Mutex<SharedState>>) -> Result<(u16, String), String> {
@@ -506,6 +512,7 @@ fn handle_api_client(
                 None => (&empty_map, 0),
             };
             let resp = StateResponse {
+                app_version: env!("CARGO_PKG_VERSION"),
                 config: &st.config,
                 monitors: &st.engine.monitors,
                 global_paused: st.engine.global_paused,
@@ -757,6 +764,24 @@ fn handle_api_client(
                 }
             } else {
                 send_error(&mut stream, 400, "Invalid import path payload");
+            }
+        }
+        ("POST", "/api/update/check") => {
+            match crate::online::check_github_release(env!("CARGO_PKG_VERSION")) {
+                Ok(res) => send_json(&mut stream, 200, &res),
+                Err(e) => send_error(&mut stream, 502, &e),
+            }
+        }
+        ("POST", "/api/update/open") => {
+            if let Ok(req) = serde_json::from_slice::<OpenReleaseReq>(&body) {
+                if !crate::online::is_valid_release_url(&req.url) {
+                    send_error(&mut stream, 400, "Only official Auvela Wallpaper GitHub release URLs can be opened.");
+                } else {
+                    let _ = Command::new(system_explorer_path()).arg(&req.url).spawn();
+                    send_json(&mut stream, 200, &serde_json::json!({ "ok": true }));
+                }
+            } else {
+                send_error(&mut stream, 400, "Invalid release URL payload");
             }
         }
         _ => send_error(&mut stream, 404, "Not found"),

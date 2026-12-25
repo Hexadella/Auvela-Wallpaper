@@ -12,6 +12,7 @@ use windows::Win32::Networking::WinHttp::{
 };
 
 const MAX_ONLINE_DOWNLOAD_BYTES: usize = 80 * 1024 * 1024;
+const MAX_UPDATE_JSON_BYTES: usize = 256 * 1024;
 const ALLOWED_ONLINE_HOSTS: &[&str] = &[
     "wallhaven.cc",
     "w.wallhaven.cc",
@@ -19,6 +20,22 @@ const ALLOWED_ONLINE_HOSTS: &[&str] = &[
     "commons.wikimedia.org",
     "upload.wikimedia.org",
 ];
+const UPDATE_API_HOSTS: &[&str] = &["api.github.com"];
+const GITHUB_RELEASES_API_URL: &str =
+    "https://api.github.com/repos/Hexadella/Auvela-Wallpaper/releases/latest";
+pub const GITHUB_RELEASES_PREFIX: &str =
+    "https://github.com/Hexadella/Auvela-Wallpaper/releases/";
+const GITHUB_RELEASES_FALLBACK_URL: &str =
+    "https://github.com/Hexadella/Auvela-Wallpaper/releases/latest";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_url: String,
+    pub release_name: String,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct OnlineWallpaper {
@@ -63,6 +80,13 @@ fn url_encode_query(input: &str) -> String {
 }
 
 fn parse_https_url(url: &str) -> Result<(String, u16, String), String> {
+    parse_https_url_with_allowlist(url, ALLOWED_ONLINE_HOSTS)
+}
+
+fn parse_https_url_with_allowlist(
+    url: &str,
+    allowed_hosts: &[&str],
+) -> Result<(String, u16, String), String> {
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err("URL contains invalid control or whitespace characters.".into());
     }
@@ -95,8 +119,8 @@ fn parse_https_url(url: &str) -> Result<(String, u16, String), String> {
         None => (host_port, 443u16),
     };
     let host = host_raw.to_ascii_lowercase();
-    if !ALLOWED_ONLINE_HOSTS.iter().any(|allowed| host == *allowed) {
-        return Err(format!("Host '{}' is not in the allowed wallpaper gallery list.", host));
+    if !allowed_hosts.iter().any(|allowed| host == *allowed) {
+        return Err(format!("Host '{}' is not in the allowed list.", host));
     }
     let normalized_path = if path.starts_with('/') {
         path.split('#').next().unwrap_or("/").to_string()
@@ -124,7 +148,15 @@ fn matches_expected_magic(ext: &str, bytes: &[u8]) -> bool {
 }
 
 fn https_get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
-    let (host, port, path) = parse_https_url(url)?;
+    https_get_bytes_allowlisted(url, max_bytes, ALLOWED_ONLINE_HOSTS)
+}
+
+fn https_get_bytes_allowlisted(
+    url: &str,
+    max_bytes: usize,
+    allowed_hosts: &[&str],
+) -> Result<Vec<u8>, String> {
+    let (host, port, path) = parse_https_url_with_allowlist(url, allowed_hosts)?;
     let ua_w = to_wide("AuvelaWallpaper/1.2 (https://github.com/Hexadella/Auvela-Wallpaper)");
     let host_w = to_wide(&host);
     let verb_w = to_wide("GET");
@@ -412,6 +444,82 @@ pub fn download_online_file(url: &str, dest_path: &Path) -> Result<u64, String> 
     Ok(bytes.len() as u64)
 }
 
+pub fn is_valid_release_url(url: &str) -> bool {
+    if !url.starts_with(GITHUB_RELEASES_PREFIX) || url.len() > 256 {
+        return false;
+    }
+    !url.chars().any(|c| {
+        c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '\\' | '<' | '>' | '#')
+    })
+}
+
+pub fn parse_semver(raw: &str) -> Option<(u32, u32, u32)> {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let core = trimmed.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts.next()?.parse::<u32>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u32>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+pub fn is_newer_version(current: &str, latest: &str) -> bool {
+    match (parse_semver(current), parse_semver(latest)) {
+        (Some(cur), Some(lat)) => lat > cur,
+        _ => false,
+    }
+}
+
+fn parse_github_release_json(current: &str, body: &[u8]) -> Result<UpdateCheckResult, String> {
+    let json: serde_json::Value =
+        serde_json::from_slice(body).map_err(|e| format!("Invalid GitHub release JSON: {}", e))?;
+    let tag_name = json
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "GitHub release response is missing tag_name.".to_string())?;
+    let latest_version = tag_name.trim_start_matches(['v', 'V']).to_string();
+    let release_name = json
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(tag_name)
+        .to_string();
+    let raw_url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("");
+    let release_url = if is_valid_release_url(raw_url) {
+        raw_url.to_string()
+    } else {
+        GITHUB_RELEASES_FALLBACK_URL.to_string()
+    };
+
+    Ok(UpdateCheckResult {
+        current_version: current.trim_start_matches(['v', 'V']).to_string(),
+        has_update: is_newer_version(current, &latest_version),
+        latest_version,
+        release_url,
+        release_name,
+    })
+}
+
+/// Manual, zero-telemetry update check against GitHub Releases (only called on user click).
+pub fn check_github_release(current_version: &str) -> Result<UpdateCheckResult, String> {
+    let body = https_get_bytes_allowlisted(
+        GITHUB_RELEASES_API_URL,
+        MAX_UPDATE_JSON_BYTES,
+        UPDATE_API_HOSTS,
+    )?;
+    parse_github_release_json(current_version, &body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -558,5 +666,35 @@ mod tests {
         assert_eq!(items[0].title, "Aurora Borealis Timelapse");
         assert_eq!(items[0].resolution, "1920x1080");
         assert_eq!(items[0].media_kind, "video");
+    }
+
+    #[test]
+    fn semver_compare_and_release_json_validation_are_strict() {
+        assert!(is_newer_version("1.1.0", "v1.2.0"));
+        assert!(!is_newer_version("1.2.0", "v1.2.0"));
+        assert!(!is_newer_version("1.2.0", "v1.1.9"));
+        assert!(!is_newer_version("1.2.0", "invalid"));
+
+        // Wallpaper download allowlist must NOT accept api.github.com.
+        assert!(parse_https_url(GITHUB_RELEASES_API_URL).is_err());
+
+        // Malicious html_url must be sanitized back to official releases URL.
+        let sample = br#"{
+            "tag_name": "v1.2.0",
+            "name": "Auvela Wallpaper v1.2.0",
+            "html_url": "https://evil.example/fake.exe"
+        }"#;
+        let res = parse_github_release_json("1.1.0", sample).expect("parse release");
+        assert!(res.has_update);
+        assert_eq!(res.latest_version, "1.2.0");
+        assert_eq!(res.release_url, GITHUB_RELEASES_FALLBACK_URL);
+
+        // Official release URL is preserved.
+        assert!(is_valid_release_url(
+            "https://github.com/Hexadella/Auvela-Wallpaper/releases/tag/v1.2.0"
+        ));
+        assert!(!is_valid_release_url(
+            "https://github.com/Hexadella/Auvela-Wallpaper/releases/tag/v1.2.0\" --evil"
+        ));
     }
 }
