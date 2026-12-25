@@ -128,6 +128,43 @@ impl RespawnBackoff {
     }
 }
 
+struct SystemRecoveryDebouncer {
+    pending: Option<desktop::SystemEventKind>,
+    last_event_at: Option<Instant>,
+    debounce: Duration,
+}
+
+impl SystemRecoveryDebouncer {
+    fn new(debounce: Duration) -> Self {
+        Self {
+            pending: None,
+            last_event_at: None,
+            debounce,
+        }
+    }
+
+    fn record(&mut self, ev: desktop::SystemEventKind, now: Instant) {
+        self.pending = match (self.pending, ev) {
+            (Some(desktop::SystemEventKind::PowerResumed), _)
+            | (_, desktop::SystemEventKind::PowerResumed) => {
+                Some(desktop::SystemEventKind::PowerResumed)
+            }
+            _ => Some(desktop::SystemEventKind::DisplayChanged),
+        };
+        self.last_event_at = Some(now);
+    }
+
+    fn take_ready(&mut self, now: Instant) -> Option<desktop::SystemEventKind> {
+        let since = self.last_event_at?;
+        if now.duration_since(since) >= self.debounce {
+            self.last_event_at = None;
+            self.pending.take()
+        } else {
+            None
+        }
+    }
+}
+
 /// Appends a diagnostic line to %APPDATA%\Auvela Wallpaper\startup.log only on startup/recovery errors.
 fn log_startup_issue(msg: &str) {
     const MAX_LOG_BYTES: u64 = 64 * 1024;
@@ -268,12 +305,35 @@ fn main() {
     };
 
     let wake_handle: Option<HANDLE> = single_instance.as_ref().map(|g| g.activate_event());
+    let sys_watcher = desktop::SystemEventWatcher::create().ok();
+    let mut sys_debouncer = SystemRecoveryDebouncer::new(Duration::from_millis(1200));
     let mut last_progman = desktop::current_progman_hwnd();
     let mut last_housekeeping = Instant::now();
     let mut respawn_backoff = RespawnBackoff::new();
 
     'main_loop: loop {
         let fired_hotkeys = desktop::pump_thread_messages_with_hotkeys();
+        if let Some(watcher) = sys_watcher.as_ref() {
+            if let Some(ev) = watcher.take_pending() {
+                sys_debouncer.record(ev, Instant::now());
+            }
+        }
+        if let Some(ready_ev) = sys_debouncer.take_ready(Instant::now()) {
+            let mut st_guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let st = &mut *st_guard;
+            if !st.config.assignments.is_empty() && !st.engine.app_stopped {
+                respawn_backoff.reset();
+                let cfg_c = st.config.clone();
+                match ready_ev {
+                    desktop::SystemEventKind::PowerResumed => {
+                        st.engine.force_respawn_all(&cfg_c);
+                    }
+                    desktop::SystemEventKind::DisplayChanged => {
+                        st.engine.sync_from_config(&cfg_c);
+                    }
+                }
+            }
+        }
         for hk in fired_hotkeys {
             if hk == HOTKEY_PAUSE_ID {
                 let mut st_guard = shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -527,5 +587,32 @@ mod tests {
         assert_eq!(rb.attempts, 1);
         rb.note_healthy(t0 + Duration::from_secs(33));
         assert_eq!(rb.attempts, 0);
+    }
+
+    #[test]
+    fn system_recovery_debouncer_coalesces_events_and_prioritizes_power_resume() {
+        let mut deb = SystemRecoveryDebouncer::new(Duration::from_millis(1200));
+        let t0 = Instant::now();
+
+        deb.record(desktop::SystemEventKind::DisplayChanged, t0);
+        assert_eq!(deb.take_ready(t0 + Duration::from_millis(500)), None);
+
+        // PowerResumed arriving during debounce window supersedes DisplayChanged and resets timer.
+        deb.record(
+            desktop::SystemEventKind::PowerResumed,
+            t0 + Duration::from_millis(600),
+        );
+        assert_eq!(deb.take_ready(t0 + Duration::from_millis(1500)), None);
+
+        // Subsequent DisplayChanged does not downgrade PowerResumed.
+        deb.record(
+            desktop::SystemEventKind::DisplayChanged,
+            t0 + Duration::from_millis(1000),
+        );
+        assert_eq!(
+            deb.take_ready(t0 + Duration::from_millis(2200)),
+            Some(desktop::SystemEventKind::PowerResumed)
+        );
+        assert_eq!(deb.take_ready(t0 + Duration::from_millis(5000)), None);
     }
 }

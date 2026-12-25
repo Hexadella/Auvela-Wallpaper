@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::mem::size_of;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{BOOL, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dxgi::{
@@ -668,6 +668,123 @@ pub fn refresh_windows_desktop() {
                 None,
                 RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW,
             );
+        }
+    }
+}
+
+const WM_DISPLAYCHANGE_MSG: u32 = 0x007E;
+const WM_POWERBROADCAST_MSG: u32 = 0x0218;
+const PBT_APMRESUMESUSPEND_PARAM: usize = 0x0007;
+const PBT_APMRESUMEAUTOMATIC_PARAM: usize = 0x0012;
+
+static SYS_POWER_RESUMED: AtomicBool = AtomicBool::new(false);
+static SYS_DISPLAY_CHANGED: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "system" fn sys_event_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match msg {
+        WM_POWERBROADCAST_MSG => {
+            if matches!(
+                wparam.0,
+                PBT_APMRESUMESUSPEND_PARAM | PBT_APMRESUMEAUTOMATIC_PARAM
+            ) {
+                SYS_POWER_RESUMED.store(true, Ordering::Relaxed);
+            }
+            LRESULT(1)
+        }
+        WM_DISPLAYCHANGE_MSG => {
+            SYS_DISPLAY_CHANGED.store(true, Ordering::Relaxed);
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SystemEventKind {
+    PowerResumed,
+    DisplayChanged,
+}
+
+/// Hidden 0x0 top-level window receiving Windows broadcast power (Sleep/Hibernate resume)
+/// and display-change (HDMI/monitor hotplug or DPI/resolution change) messages on the main thread.
+pub struct SystemEventWatcher {
+    hwnd: HWND,
+    class_name: Vec<u16>,
+}
+
+impl SystemEventWatcher {
+    pub fn create() -> Result<Self, String> {
+        let id = NEXT_CLASS_ID.fetch_add(1, Ordering::Relaxed);
+        let class_name: Vec<u16> = format!("AuvelaSysEvents_{}\0", id)
+            .encode_utf16()
+            .collect();
+
+        // SAFETY: Registers a unique window class and creates a hidden top-level HWND owned by
+        // `SystemEventWatcher`; cleaned up on error or in `Drop`.
+        unsafe {
+            let hinstance = GetModuleHandleW(PCWSTR::null()).map_err(|e| e.to_string())?;
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(sys_event_wnd_proc),
+                hInstance: hinstance.into(),
+                lpszClassName: PCWSTR(class_name.as_ptr()),
+                ..Default::default()
+            };
+            if RegisterClassW(&wc) == 0 {
+                return Err("RegisterClassW failed for SystemEventWatcher".into());
+            }
+            let hwnd = match CreateWindowExW(
+                WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0),
+                PCWSTR(class_name.as_ptr()),
+                w!("Auvela System Watcher"),
+                WINDOW_STYLE(0),
+                0,
+                0,
+                0,
+                0,
+                HWND::default(),
+                HMENU::default(),
+                hinstance,
+                None,
+            ) {
+                Ok(h) => h,
+                Err(e) => {
+                    let _ = UnregisterClassW(PCWSTR(class_name.as_ptr()), hinstance);
+                    return Err(format!("CreateWindowExW failed for SystemEventWatcher: {}", e));
+                }
+            };
+            Ok(Self { hwnd, class_name })
+        }
+    }
+
+    pub fn take_pending(&self) -> Option<SystemEventKind> {
+        let resumed = SYS_POWER_RESUMED.swap(false, Ordering::AcqRel);
+        let display = SYS_DISPLAY_CHANGED.swap(false, Ordering::AcqRel);
+        if resumed {
+            Some(SystemEventKind::PowerResumed)
+        } else if display {
+            Some(SystemEventKind::DisplayChanged)
+        } else {
+            None
+        }
+    }
+}
+
+impl Drop for SystemEventWatcher {
+    fn drop(&mut self) {
+        // SAFETY: Destroys the owned HWND and unregisters its unique class at most once.
+        unsafe {
+            if !self.hwnd.0.is_null() {
+                let _ = DestroyWindow(self.hwnd);
+                self.hwnd = HWND::default();
+            }
+            if let Ok(hinstance) = GetModuleHandleW(PCWSTR::null()) {
+                let _ = UnregisterClassW(PCWSTR(self.class_name.as_ptr()), hinstance);
+            }
         }
     }
 }
