@@ -128,6 +128,8 @@ mod tests {
         assert!(!is_allowed_remote_wallpaper_nav("file:///C:/test.html", &origin));
         assert!(extract_https_origin("http://insecure.example.com/").is_none());
         assert!(extract_https_origin("https://user@evil.example/").is_none());
+        assert!(extract_https_origin("🦀🦀🦀🦀/test").is_none());
+        assert!(extract_https_origin("日本語テストURL").is_none());
     }
 }
 
@@ -347,10 +349,9 @@ fn extract_https_origin(url: &str) -> Option<String> {
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return None;
     }
-    let rest = if url.len() >= 8 && url[..8].eq_ignore_ascii_case("https://") {
-        &url[8..]
-    } else {
-        return None;
+    let rest = match url.as_bytes().get(..8) {
+        Some(head) if head.eq_ignore_ascii_case(b"https://") => &url[8..],
+        _ => return None,
     };
     let authority = match rest.find(['/', '?', '#']) {
         Some(idx) => &rest[..idx],

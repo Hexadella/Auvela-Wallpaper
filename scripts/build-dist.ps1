@@ -8,9 +8,8 @@ Set-Location $root
 $cargoToml = Get-Content -Raw (Join-Path $root "Cargo.toml")
 $ver = if ($cargoToml -match 'version\s*=\s*"([^"]+)"') { $Matches[1] } else { "1.1.0" }
 
-if (-not (Test-Path (Join-Path $root "libs\libmpv-2.dll"))) {
-    & (Join-Path $root "scripts\fetch-libmpv.ps1")
-}
+& (Join-Path $root "scripts\fetch-libmpv.ps1")
+if ($LASTEXITCODE -ne 0) { throw "fetch-libmpv.ps1 verification failed with exit code $LASTEXITCODE" }
 
 cargo build --release
 if ($LASTEXITCODE -ne 0) { throw "cargo build --release failed with exit code $LASTEXITCODE" }

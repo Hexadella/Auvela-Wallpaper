@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MAX_HTTP_BODY: usize = 8 * 1024 * 1024;
+const MAX_HTTP_LINE: usize = 8 * 1024;
 const MAX_COPY_FILES: usize = 4096;
 const MAX_COPY_BYTES: u64 = 600 * 1024 * 1024;
 
@@ -92,6 +93,24 @@ struct ParsedHeaders {
     token: Option<String>,
 }
 
+fn read_bounded_line(
+    reader: &mut BufReader<TcpStream>,
+    max_bytes: usize,
+) -> Result<Option<String>, (u16, &'static str)> {
+    let mut line = String::new();
+    let n = reader
+        .take((max_bytes + 1) as u64)
+        .read_line(&mut line)
+        .map_err(|_| (400u16, "Malformed HTTP line"))?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if line.len() > max_bytes {
+        return Err((431, "Request header or line too large"));
+    }
+    Ok(Some(line))
+}
+
 fn read_http_headers(
     reader: &mut BufReader<TcpStream>,
 ) -> Result<ParsedHeaders, (u16, &'static str)> {
@@ -103,10 +122,9 @@ fn read_http_headers(
         if header_count > 128 {
             return Err((400, "Too many headers"));
         }
-        let mut line = String::new();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+        let Some(line) = read_bounded_line(reader, MAX_HTTP_LINE)? else {
             break;
-        }
+        };
         let trimmed = line.trim();
         if trimmed.is_empty() {
             break;
@@ -319,10 +337,14 @@ fn handle_preview_client(
         Err(_) => return,
     });
 
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
-        return;
-    }
+    let request_line = match read_bounded_line(&mut reader, MAX_HTTP_LINE) {
+        Ok(Some(l)) => l,
+        Ok(None) => return,
+        Err((code, msg)) => {
+            send_preview_error(&mut stream, ctx.api_port, code, msg);
+            return;
+        }
+    };
     let parts: Vec<&str> = request_line.split_whitespace().collect();
     if parts.len() < 2 {
         return;
@@ -368,10 +390,14 @@ fn handle_api_client(
         Err(_) => return,
     });
 
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
-        return;
-    }
+    let request_line = match read_bounded_line(&mut reader, MAX_HTTP_LINE) {
+        Ok(Some(l)) => l,
+        Ok(None) => return,
+        Err((code, msg)) => {
+            send_error(&mut stream, code, msg);
+            return;
+        }
+    };
     let parts: Vec<&str> = request_line.split_whitespace().collect();
     if parts.len() < 2 {
         return;
@@ -2997,5 +3023,30 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn oversized_http_header_line_is_rejected_with_431() {
+        let (api_port, _, token, tmp_dir) = spawn_test_servers();
+        let huge = "A".repeat(MAX_HTTP_LINE + 128);
+        let (st_huge_hdr, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Auvela-Token: {}\r\nX-Huge: {}\r\n\r\n",
+                api_port, token, huge
+            ),
+        );
+        assert_eq!(st_huge_hdr, 431);
+
+        let (st_huge_req, _, _) = send_http(
+            api_port,
+            &format!(
+                "GET /{} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n",
+                huge, api_port
+            ),
+        );
+        assert_eq!(st_huge_req, 431);
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

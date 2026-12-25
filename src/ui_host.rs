@@ -309,7 +309,11 @@ fn is_allowed_ui_nav(nav_url: &str, api_port: u16) -> bool {
         return true;
     }
     let prefix = format!("{}/", origin);
-    nav_url.len() >= prefix.len() && nav_url[..prefix.len()].eq_ignore_ascii_case(&prefix)
+    nav_url
+        .as_bytes()
+        .get(..prefix.len())
+        .map(|head| head.eq_ignore_ascii_case(prefix.as_bytes()))
+        .unwrap_or(false)
 }
 
 /// On-demand WebView2 session: dropping it frees 100% of browser RAM while the tray stays alive.
@@ -496,5 +500,6 @@ mod tests {
         assert!(!is_allowed_ui_nav("https://evil.example/", 51234));
         assert!(!is_allowed_ui_nav("file:///C:/Windows/win.ini", 51234));
         assert!(!is_allowed_ui_nav("javascript:alert(1)", 51234));
+        assert!(!is_allowed_ui_nav("🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀", 51234));
     }
 }
