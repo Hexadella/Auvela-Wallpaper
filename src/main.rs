@@ -2,6 +2,7 @@
 
 mod audio;
 mod autopause;
+mod backup;
 mod config;
 mod desktop;
 mod engine;

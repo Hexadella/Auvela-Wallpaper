@@ -885,6 +885,10 @@
         ap_lock: 'When screen is locked', ap_lock_desc: 'Stops rendering while Windows is locked.',
         ap_per_mon: 'Pause only the covered monitor', ap_per_mon_desc: 'On multi-monitor setups, fullscreen/maximized apps only pause their own screen while other monitors keep playing.',
         sec_storage: 'App storage (library/)', storage_folder: 'Managed wallpaper storage', open_folder: 'Open folder',
+        backup_title: 'Backup & restore', backup_desc: 'Export or restore config, thumbnails, and managed wallpapers as one portable .zip file.',
+        backup_export: 'Export backup', backup_restore: 'Restore backup',
+        backup_exporting: 'Exporting...', backup_restoring: 'Restoring...',
+        toast_backup_exported: 'Backup exported successfully.', toast_backup_restored: 'Backup restored and applied.',
         storage_empty: 'No uploaded wallpapers stored in app library yet.',
         stored_in_app: 'Stored in app (safe to delete downloads)', external_link: 'External file (not copied yet)',
         builtin_file: 'Bundled in app folder', builtin_tag: 'Built-in', external_tag: 'External',
@@ -961,6 +965,10 @@
         ap_lock: 'Saat layar terkunci', ap_lock_desc: 'Berhenti merender ketika Windows dikunci.',
         ap_per_mon: 'Jeda hanya monitor yang tertutup', ap_per_mon_desc: 'Di multi-monitor, aplikasi fullscreen/maximized hanya menjeda layar tersebut sementara monitor lain tetap aktif.',
         sec_storage: 'Penyimpanan aplikasi (library/)', storage_folder: 'Folder penyimpanan wallpaper', open_folder: 'Buka folder',
+        backup_title: 'Backup & pulihkan', backup_desc: 'Ekspor atau pulihkan pengaturan, thumbnail, dan koleksi wallpaper sebagai 1 file .zip portabel.',
+        backup_export: 'Ekspor backup', backup_restore: 'Pulihkan backup',
+        backup_exporting: 'Mengekspor...', backup_restoring: 'Memulihkan...',
+        toast_backup_exported: 'Backup berhasil diekspor.', toast_backup_restored: 'Backup berhasil dipulihkan dan diterapkan.',
         storage_empty: 'Belum ada wallpaper unggahan tersimpan di folder aplikasi.',
         stored_in_app: 'Tersimpan di aplikasi (aman hapus file unduhan)', external_link: 'File luar (belum disalin)',
         builtin_file: 'File bawaan di folder aplikasi', builtin_tag: 'Bawaan', external_tag: 'Eksternal',
@@ -1037,6 +1045,10 @@
         ap_lock: '锁屏时', ap_lock_desc: 'Windows 锁定屏幕时停止渲染。',
         ap_per_mon: '仅暂停被遮挡的显示器', ap_per_mon_desc: '多屏环境下，全屏/最大化窗口仅暂停所在屏幕，其余显示器继续播放。',
         sec_storage: '应用存储 (library/)', storage_folder: '托管壁纸存储目录', open_folder: '打开目录',
+        backup_title: '备份与恢复', backup_desc: '将设置、缩略图和托管壁纸打包为单个便携 .zip 文件导出或恢复。',
+        backup_export: '导出备份', backup_restore: '恢复备份',
+        backup_exporting: '正在导出...', backup_restoring: '正在恢复...',
+        toast_backup_exported: '备份导出成功。', toast_backup_restored: '备份已恢复并应用。',
         storage_empty: '应用目录中尚未存储上传的壁纸。',
         stored_in_app: '已存入应用目录（可安全删除原下载文件）', external_link: '外部文件链接（尚未复制到应用）',
         builtin_file: '内置于应用目录', builtin_tag: '内置', external_tag: '外部',
@@ -1113,6 +1125,10 @@
         ap_lock: 'Ekran kilitliyken', ap_lock_desc: 'Windows kilitliyken render durur.',
         ap_per_mon: 'Yalnızca kapalı monitörü duraklat', ap_per_mon_desc: 'Çoklu monitörde tam ekran/büyütülmüş uygulama yalnızca kendi ekranını duraklatır, diğer ekranlar oynamaya devam eder.',
         sec_storage: 'Uygulama depolaması (library/)', storage_folder: 'Yönetilen duvar kağıdı klasörü', open_folder: 'Klasörü aç',
+        backup_title: 'Yedekle & geri yükle', backup_desc: 'Ayarları, küçük resimleri ve yönetilen duvar kağıtlarını tek bir taşınabilir .zip dosyasıyla dışa/içe aktarın.',
+        backup_export: 'Yedeği dışa aktar', backup_restore: 'Yedekten geri yükle',
+        backup_exporting: 'Dışa aktarılıyor...', backup_restoring: 'Geri yükleniyor...',
+        toast_backup_exported: 'Yedek başarıyla dışa aktarıldı.', toast_backup_restored: 'Yedek geri yüklendi ve uygulandı.',
         storage_empty: 'Uygulama klasöründe henüz yüklenen duvar kağıdı yok.',
         stored_in_app: 'Uygulamada saklı (indirilen dosya silinebilir)', external_link: 'Harici dosya (henüz kopyalanmadı)',
         builtin_file: 'Uygulama klasöründe yerleşik', builtin_tag: 'Yerleşik', external_tag: 'Harici',
@@ -2124,6 +2140,16 @@
               </div>
               <button type="button" class="btn btn-secondary" id="openStorageDirBtn">${t('open_folder')}</button>
             </div>
+            <div class="setting-row">
+              <div>
+                <span class="setting-title">${t('backup_title')}</span>
+                <span class="setting-desc">${t('backup_desc')}</span>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" id="backupExportBtn">${t('backup_export')}</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="backupRestoreBtn">${t('backup_restore')}</button>
+              </div>
+            </div>
             ${uploadedItems.length === 0 ? `
               <p class="setting-desc" style="margin-top:10px;">${t('storage_empty')}</p>
             ` : `
@@ -2237,6 +2263,41 @@
       });
 
       document.getElementById('openStorageDirBtn').addEventListener('click', async () => { await api('/api/storage/open', {}); });
+      const backupExpBtn = document.getElementById('backupExportBtn');
+      if (backupExpBtn) {
+        backupExpBtn.addEventListener('click', async () => {
+          backupExpBtn.disabled = true;
+          backupExpBtn.textContent = t('backup_exporting');
+          try {
+            const res = await api('/api/backup/export', {});
+            if (!res.cancelled) {
+              showToast(`${t('toast_backup_exported')} (${formatBytes(res.total_bytes || 0)})`);
+            }
+          } catch (err) {
+            showToast(err.message);
+          }
+          backupExpBtn.disabled = false;
+          backupExpBtn.textContent = t('backup_export');
+        });
+      }
+      const backupResBtn = document.getElementById('backupRestoreBtn');
+      if (backupResBtn) {
+        backupResBtn.addEventListener('click', async () => {
+          backupResBtn.disabled = true;
+          backupResBtn.textContent = t('backup_restoring');
+          try {
+            const res = await api('/api/backup/restore', {});
+            if (!res.cancelled) {
+              await refreshState(true);
+              showToast(t('toast_backup_restored'));
+            }
+          } catch (err) {
+            showToast(err.message);
+          }
+          backupResBtn.disabled = false;
+          backupResBtn.textContent = t('backup_restore');
+        });
+      }
       mainContent.querySelectorAll('[data-reveal-item]').forEach(btn => {
         btn.addEventListener('click', async () => { try { await api('/api/item/reveal', { id: btn.dataset.revealItem }); } catch (err) { showToast(err.message); } });
       });

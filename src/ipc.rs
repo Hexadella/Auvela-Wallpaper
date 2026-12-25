@@ -784,6 +784,65 @@ fn handle_api_client(
                 send_error(&mut stream, 400, "Invalid release URL payload");
             }
         }
+        ("POST", "/api/backup/export") => {
+            let picked = rfd::FileDialog::new()
+                .set_title("Export Backup - Auvela Wallpaper")
+                .add_filter("Auvela Backup (.zip)", &["zip"])
+                .set_file_name("auvela-wallpaper-backup.zip")
+                .save_file();
+            match picked {
+                Some(dest) => {
+                    let cfg_snapshot = {
+                        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                        st.config.clone()
+                    };
+                    match crate::backup::export_backup_zip(&cfg_snapshot, &dest) {
+                        Ok(summary) => send_json(&mut stream, 200, &summary),
+                        Err(e) => send_error(&mut stream, 400, &e),
+                    }
+                }
+                None => send_json(&mut stream, 200, &serde_json::json!({ "cancelled": true })),
+            }
+        }
+        ("POST", "/api/backup/restore") => {
+            let picked = rfd::FileDialog::new()
+                .set_title("Restore Backup - Auvela Wallpaper")
+                .add_filter("Auvela Backup (.zip)", &["zip"])
+                .pick_file();
+            match picked {
+                Some(src) => {
+                    // Stop running workers first so locked media files in library/ can be overwritten cleanly.
+                    {
+                        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                        st.engine.stop_all();
+                    }
+                    let root = project_root_dir();
+                    match crate::backup::restore_backup_zip(&src, &root) {
+                        Ok((restored_cfg, summary)) => {
+                            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                            let run_startup = restored_cfg.settings.run_startup;
+                            let igpu = restored_cfg.settings.igpu_first;
+                            st.config = restored_cfg;
+                            st.invalidate_storage_cache();
+                            let _ = set_windows_startup(run_startup);
+                            let _ = save_config(&st.config);
+                            st.engine.refresh_gpu_info(igpu);
+                            let cfg_clone = st.config.clone();
+                            st.engine.sync_from_config(&cfg_clone);
+                            send_json(&mut stream, 200, &summary);
+                        }
+                        Err(e) => {
+                            // Restore active wallpapers from existing config if restore failed.
+                            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                            let cfg_clone = st.config.clone();
+                            st.engine.sync_from_config(&cfg_clone);
+                            send_error(&mut stream, 400, &e);
+                        }
+                    }
+                }
+                None => send_json(&mut stream, 200, &serde_json::json!({ "cancelled": true })),
+            }
+        }
         _ => send_error(&mut stream, 404, "Not found"),
     }
 }
@@ -1671,7 +1730,7 @@ fn stream_bounded_zip_entry<R: Read>(
 
 /// Pure-Rust streaming ZIP extractor replacing external tar.exe: enforces offset-0 ZIP header,
 /// strict entry/path validation, and hard byte caps during live DEFLATE decompression.
-fn extract_zip_safely(zip_path: &Path, dest_dir: &Path) -> Result<(), String> {
+pub(crate) fn extract_zip_safely(zip_path: &Path, dest_dir: &Path) -> Result<(), String> {
     use std::io::{Seek, SeekFrom};
 
     let mut file = fs::File::open(zip_path).map_err(|e| format!("Gagal membuka .zip: {}", e))?;
