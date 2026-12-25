@@ -1,5 +1,6 @@
 use crate::config::{
-    app_data_dir, default_config, library_storage_dir, AppConfig,
+    app_data_dir, default_config, library_storage_dir, AppConfig, FitMode, WallpaperItem,
+    WallpaperKind,
 };
 use flate2::write::DeflateEncoder;
 use flate2::{Compression, Crc};
@@ -11,10 +12,46 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const BACKUP_FORMAT: &str = "auvela-backup-v1";
+const PACK_FORMAT: &str = "auvela-pack-v1";
 const PORTABLE_LIB_PREFIX: &str = "__AUVELA_LIB__/";
 const MAX_BACKUP_BYTES: u64 = 600 * 1024 * 1024;
 const MAX_BACKUP_FILES: usize = 4096;
+const MAX_PACK_THUMB_BYTES: u64 = 4 * 1024 * 1024;
 const STREAM_BUF_BYTES: usize = 65_536;
+
+fn default_pack_unit() -> f32 {
+    1.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuvelaPackManifest {
+    pub format: String,
+    pub title: String,
+    #[serde(default)]
+    pub desc: String,
+    pub kind: WallpaperKind,
+    pub entry_file: String,
+    #[serde(default = "default_pack_fit")]
+    pub fit: FitMode,
+    #[serde(default = "default_pack_unit")]
+    pub speed: f32,
+    #[serde(default)]
+    pub volume: u32,
+    #[serde(default)]
+    pub shader_hue: f32,
+    #[serde(default = "default_pack_unit")]
+    pub shader_brightness: f32,
+    #[serde(default = "default_pack_unit")]
+    pub shader_intensity: f32,
+    #[serde(default)]
+    pub ambient_a: String,
+    #[serde(default)]
+    pub ambient_b: String,
+}
+
+fn default_pack_fit() -> FitMode {
+    FitMode::Cover
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BackupManifest {
@@ -624,6 +661,308 @@ fn restore_backup_with_dirs(
     Ok((cfg, summary))
 }
 
+fn resolve_item_thumb_file(item: &WallpaperItem, project_root: &Path, app_dir: &Path) -> Option<PathBuf> {
+    if let Some(rel) = item.thumb.strip_prefix("/thumbs/") {
+        if !rel.contains("..") && !rel.contains('/') && !rel.contains('\\') && !rel.contains(':') {
+            let p = app_dir.join("thumbs").join(rel);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    if let Some(rel) = item.thumb.strip_prefix("/assets/") {
+        if !rel.contains("..") && !rel.contains('\\') && !rel.contains(':') {
+            let p = project_root.join("design").join("assets").join(rel);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn is_valid_image_magic(bytes: &[u8]) -> bool {
+    (bytes.len() >= 3 && bytes[..3] == [0xFF, 0xD8, 0xFF])
+        || (bytes.len() >= 8 && bytes[..8] == [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A])
+        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
+/// Exports a single wallpaper + its presets + thumbnail as a shareable `.auvela` community pack.
+pub fn export_auvela_pack(
+    item: &WallpaperItem,
+    project_root: &Path,
+    dest_path: &Path,
+) -> Result<BackupSummary, String> {
+    let app_dir = app_data_dir();
+    export_auvela_pack_with_dirs(item, project_root, &app_dir, dest_path)
+}
+
+fn export_auvela_pack_with_dirs(
+    item: &WallpaperItem,
+    project_root: &Path,
+    app_dir: &Path,
+    dest_path: &Path,
+) -> Result<BackupSummary, String> {
+    let lower_src = item.source_path.to_ascii_lowercase();
+    if lower_src.starts_with("http://") || lower_src.starts_with("https://") {
+        return Err("Wallpaper URL online tidak bisa diekspor ke paket .auvela.".into());
+    }
+    let src_path = PathBuf::from(&item.source_path);
+    if !src_path.is_file() {
+        return Err("File sumber wallpaper tidak ditemukan di disk.".into());
+    }
+
+    let tmp_path = dest_path.with_extension("auvela.tmp");
+    let build_res: Result<(usize, u64), String> = (|| {
+        let mut writer = ZipArchiveWriter::create(&tmp_path)?;
+
+        let entry_file = if item.kind == WallpaperKind::Web {
+            if let Some(ref mdir) = item.managed_dir {
+                let mp = PathBuf::from(mdir);
+                if mp.is_dir() {
+                    if let Some(rel) = strip_prefix_ci(&item.source_path, &mp) {
+                        add_dir_recursive_to_zip(&mut writer, &mp, "content")?;
+                        rel
+                    } else {
+                        let fname = src_path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("index.html")
+                            .to_string();
+                        writer.add_file(&format!("content/{}", fname), &src_path)?;
+                        fname
+                    }
+                } else {
+                    let fname = src_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("index.html")
+                        .to_string();
+                    writer.add_file(&format!("content/{}", fname), &src_path)?;
+                    fname
+                }
+            } else {
+                let fname = src_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("index.html")
+                    .to_string();
+                writer.add_file(&format!("content/{}", fname), &src_path)?;
+                fname
+            }
+        } else {
+            let fname = src_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or_else(|| "Nama file sumber tidak valid.".to_string())?
+                .to_string();
+            writer.add_file(&format!("content/{}", fname), &src_path)?;
+            fname
+        };
+
+        if let Some(thumb_src) = resolve_item_thumb_file(item, project_root, app_dir) {
+            writer.add_file("thumb.jpg", &thumb_src)?;
+        }
+
+        let manifest = AuvelaPackManifest {
+            format: PACK_FORMAT.to_string(),
+            title: item.title.clone(),
+            desc: item.desc.clone(),
+            kind: item.kind.clone(),
+            entry_file,
+            fit: item.fit.clone(),
+            speed: item.speed.clamp(0.25, 2.0),
+            volume: item.volume.min(100),
+            shader_hue: item.shader_hue.clamp(-180.0, 180.0),
+            shader_brightness: item.shader_brightness.clamp(0.3, 1.7),
+            shader_intensity: item.shader_intensity.clamp(0.0, 2.0),
+            ambient_a: item.ambient_a.clone(),
+            ambient_b: item.ambient_b.clone(),
+        };
+        let manifest_bytes = serde_json::to_vec_pretty(&manifest)
+            .map_err(|e| format!("Gagal serialisasi auvela-pack.json: {}", e))?;
+        writer.add_bytes("auvela-pack.json", &manifest_bytes, true)?;
+        writer.finish()
+    })();
+
+    let (file_count, total_bytes) = match build_res {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(e);
+        }
+    };
+
+    fs::rename(&tmp_path, dest_path)
+        .or_else(|_| {
+            let r = fs::copy(&tmp_path, dest_path).map(|_| ());
+            let _ = fs::remove_file(&tmp_path);
+            r
+        })
+        .map_err(|e| format!("Gagal menyimpan paket .auvela: {}", e))?;
+
+    Ok(BackupSummary {
+        file_count,
+        total_bytes,
+        item_count: 1,
+        path: dest_path.to_string_lossy().into_owned(),
+    })
+}
+
+/// Imports a `.auvela` community pack into `vault_dir` using `ipc::extract_zip_safely` and
+/// returns the hydrated `WallpaperItem` preserving author presets.
+pub fn import_auvela_pack(
+    pack_path: &Path,
+    id: &str,
+    vault_dir: &Path,
+    next_order: u64,
+) -> Result<WallpaperItem, String> {
+    let app_dir = app_data_dir();
+    import_auvela_pack_with_dirs(pack_path, id, vault_dir, &app_dir, next_order)
+}
+
+fn import_auvela_pack_with_dirs(
+    pack_path: &Path,
+    id: &str,
+    vault_dir: &Path,
+    app_dir: &Path,
+    next_order: u64,
+) -> Result<WallpaperItem, String> {
+    crate::ipc::extract_zip_safely(pack_path, vault_dir)?;
+
+    let res: Result<WallpaperItem, String> = (|| {
+        let manifest_raw = fs::read_to_string(vault_dir.join("auvela-pack.json")).map_err(|_| {
+            "File .auvela tidak valid (auvela-pack.json tidak ditemukan).".to_string()
+        })?;
+        let manifest: AuvelaPackManifest = serde_json::from_str(&manifest_raw)
+            .map_err(|e| format!("Manifest .auvela rusak: {}", e))?;
+        if manifest.format != PACK_FORMAT {
+            return Err(format!("Format paket .auvela tidak didukung: {}", manifest.format));
+        }
+
+        let content_root = vault_dir.join("content");
+        let canon_content = fs::canonicalize(&content_root)
+            .map_err(|_| "Folder content/ tidak ditemukan di dalam paket .auvela.".to_string())?;
+        let candidate = safe_join_rel(&content_root, &manifest.entry_file)?;
+        let canon_entry = fs::canonicalize(&candidate)
+            .map_err(|_| "File entry wallpaper tidak ditemukan di dalam paket .auvela.".to_string())?;
+        if !canon_entry.starts_with(&canon_content) || !canon_entry.is_file() {
+            return Err("Path entry di dalam paket .auvela tidak aman.".into());
+        }
+
+        let ext = canon_entry
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        let allowed_ext = matches!(
+            ext.as_str(),
+            "mp4" | "webm" | "mkv" | "mov" | "avi" | "m4v" | "wmv" | "flv" | "ts" | "m2ts"
+                | "ogv" | "gif" | "apng" | "html" | "htm" | "wgsl" | "jpg" | "jpeg" | "png"
+                | "webp" | "bmp" | "tif" | "tiff" | "avif" | "heic"
+        );
+        if !allowed_ext {
+            return Err(format!("Ekstensi entry .{} tidak diizinkan di dalam paket .auvela.", ext));
+        }
+
+        let mut thumb = match manifest.kind {
+            WallpaperKind::Video => "/assets/kyoto-rain.jpg".to_string(),
+            WallpaperKind::Web => "/assets/orbital-eclipse.jpg".to_string(),
+            WallpaperKind::Shader => "/assets/copper-dunes.jpg".to_string(),
+            WallpaperKind::Image => "/assets/basalt-coast.jpg".to_string(),
+        };
+
+        let packed_thumb = vault_dir.join("thumb.jpg");
+        if let Ok(meta) = fs::symlink_metadata(&packed_thumb) {
+            if !meta.file_type().is_symlink()
+                && meta.is_file()
+                && meta.len() <= MAX_PACK_THUMB_BYTES
+            {
+                if let Ok(bytes) = fs::read(&packed_thumb) {
+                    if is_valid_image_magic(&bytes) {
+                        let thumbs_dir = app_dir.join("thumbs");
+                        let _ = fs::create_dir_all(&thumbs_dir);
+                        let dst_thumb = thumbs_dir.join(format!("{}.jpg", id));
+                        if fs::write(&dst_thumb, &bytes).is_ok() {
+                            thumb = format!("/thumbs/{}.jpg", id);
+                        }
+                    }
+                }
+            }
+        }
+
+        let title = manifest.title.trim();
+        let title = if title.is_empty() {
+            "Auvela Pack".to_string()
+        } else {
+            title.chars().take(80).collect()
+        };
+        let desc: String = manifest.desc.trim().chars().take(240).collect();
+        let res_label = match manifest.kind {
+            WallpaperKind::Video => "Pack Video",
+            WallpaperKind::Web => "Pack HTML",
+            WallpaperKind::Shader => "Pack WGSL",
+            WallpaperKind::Image => "Pack Image",
+        };
+        let ambient_a = if manifest.ambient_a.is_empty() {
+            "rgba(216, 108, 62, 0.24)".to_string()
+        } else {
+            manifest.ambient_a
+        };
+        let ambient_b = if manifest.ambient_b.is_empty() {
+            "rgba(56, 72, 96, 0.24)".to_string()
+        } else {
+            manifest.ambient_b
+        };
+
+        Ok(WallpaperItem {
+            id: id.to_string(),
+            title,
+            desc,
+            kind: manifest.kind,
+            source_path: candidate.to_string_lossy().into_owned(),
+            thumb,
+            res: res_label.into(),
+            res_rank: 3,
+            fps: 60,
+            ratio: "16:9".into(),
+            added_order: next_order,
+            fav: false,
+            fit: manifest.fit,
+            speed: if manifest.speed.is_finite() {
+                manifest.speed.clamp(0.25, 2.0)
+            } else {
+                1.0
+            },
+            volume: manifest.volume.min(100),
+            ambient_a,
+            ambient_b,
+            managed_dir: Some(vault_dir.to_string_lossy().into_owned()),
+            builtin: false,
+            shader_hue: if manifest.shader_hue.is_finite() {
+                manifest.shader_hue.clamp(-180.0, 180.0)
+            } else {
+                0.0
+            },
+            shader_brightness: if manifest.shader_brightness.is_finite() {
+                manifest.shader_brightness.clamp(0.3, 1.7)
+            } else {
+                1.0
+            },
+            shader_intensity: if manifest.shader_intensity.is_finite() {
+                manifest.shader_intensity.clamp(0.0, 2.0)
+            } else {
+                1.0
+            },
+        })
+    })();
+
+    if res.is_err() {
+        let _ = fs::remove_dir_all(vault_dir);
+    }
+    res
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -740,5 +1079,65 @@ mod tests {
         let err = restore_backup_with_dirs(&zip_path, &root, &root.join("a"), &root.join("l"))
             .expect_err("must reject missing manifest");
         assert!(err.contains("manifest.json"));
+    }
+
+    #[test]
+    fn auvela_pack_export_and_import_preserves_media_thumb_and_presets() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("auvela_pack_test_{}", stamp));
+        let _guard = TempDirGuard(root.clone());
+
+        let app_a = root.join("app_a");
+        let app_b = root.join("app_b");
+        fs::create_dir_all(app_a.join("thumbs")).expect("thumbs");
+        let shader_src = root.join("neon-ember.wgsl");
+        fs::write(&shader_src, b"// test wgsl shader").expect("wgsl");
+        fs::write(app_a.join("thumbs").join("sh-1.jpg"), b"\xFF\xD8\xFFfake-jpg").expect("thumb");
+
+        let item = WallpaperItem {
+            id: "sh-1".into(),
+            title: "Neon Ember Pack".into(),
+            desc: "Custom community shader".into(),
+            kind: WallpaperKind::Shader,
+            source_path: shader_src.to_string_lossy().into_owned(),
+            thumb: "/thumbs/sh-1.jpg".into(),
+            res: "Native GPU".into(),
+            res_rank: 4,
+            fps: 60,
+            ratio: "16:9".into(),
+            added_order: 1,
+            fav: false,
+            fit: FitMode::Contain,
+            speed: 1.5,
+            volume: 0,
+            ambient_a: "rgba(10, 20, 30, 0.4)".into(),
+            ambient_b: "rgba(40, 50, 60, 0.4)".into(),
+            managed_dir: None,
+            builtin: false,
+            shader_hue: 120.0,
+            shader_brightness: 1.25,
+            shader_intensity: 1.6,
+        };
+
+        let pack_file = root.join("neon-ember.auvela");
+        export_auvela_pack_with_dirs(&item, &root, &app_a, &pack_file).expect("export pack");
+        assert!(pack_file.is_file());
+
+        let vault_b = root.join("vault_b");
+        let imported = import_auvela_pack_with_dirs(&pack_file, "local-77", &vault_b, &app_b, 42)
+            .expect("import pack");
+        assert_eq!(imported.title, "Neon Ember Pack");
+        assert_eq!(imported.kind, WallpaperKind::Shader);
+        assert_eq!(imported.fit, FitMode::Contain);
+        assert!((imported.speed - 1.5).abs() < 0.01);
+        assert!((imported.shader_hue - 120.0).abs() < 0.01);
+        assert!((imported.shader_brightness - 1.25).abs() < 0.01);
+        assert!((imported.shader_intensity - 1.6).abs() < 0.01);
+        assert_eq!(imported.thumb, "/thumbs/local-77.jpg");
+        assert!(Path::new(&imported.source_path).is_file());
+        assert!(app_b.join("thumbs").join("local-77.jpg").is_file());
     }
 }

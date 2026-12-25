@@ -899,6 +899,7 @@
         stored_in_app: 'Stored in app (safe to delete downloads)', external_link: 'External file (not copied yet)',
         builtin_file: 'Bundled in app folder', builtin_tag: 'Built-in', external_tag: 'External',
         copy_to_app: 'Copy to app', reveal_file: 'Reveal file', perm_delete: 'Delete permanently',
+        export_pack: 'Export .auvela', toast_pack_exported: 'Community pack (.auvela) exported.',
         confirm_delete: 'Click again to delete', hide_btn: 'Hide', fav_add: 'Favorite', fav_rem: 'Unfavorite',
         on: 'On', off: 'Off', target_mon: 'Target monitor', all_mons: 'All monitors', fit_mode: 'Display fit',
         fit_cover: 'Cover (fill screen)', fit_contain: 'Contain (keep ratio)', fit_stretch: 'Stretch',
@@ -989,6 +990,7 @@
         stored_in_app: 'Tersimpan di aplikasi (aman hapus file unduhan)', external_link: 'File luar (belum disalin)',
         builtin_file: 'File bawaan di folder aplikasi', builtin_tag: 'Bawaan', external_tag: 'Eksternal',
         copy_to_app: 'Salin ke aplikasi', reveal_file: 'Lihat file', perm_delete: 'Hapus permanen',
+        export_pack: 'Ekspor .auvela', toast_pack_exported: 'Paket komunitas (.auvela) berhasil diekspor.',
         confirm_delete: 'Klik lagi: hapus permanen', hide_btn: 'Sembunyikan', fav_add: 'Favoritkan', fav_rem: 'Hapus favorit',
         on: 'Aktif', off: 'Mati', target_mon: 'Target monitor', all_mons: 'Semua monitor', fit_mode: 'Mode tampilan',
         fit_cover: 'Cover (penuh layar)', fit_contain: 'Contain (sesuai rasio)', fit_stretch: 'Stretch (regangkan)',
@@ -1079,6 +1081,7 @@
         stored_in_app: '已存入应用目录（可安全删除原下载文件）', external_link: '外部文件链接（尚未复制到应用）',
         builtin_file: '内置于应用目录', builtin_tag: '内置', external_tag: '外部',
         copy_to_app: '复制到应用', reveal_file: '查看文件', perm_delete: '永久删除',
+        export_pack: '导出 .auvela', toast_pack_exported: '社区壁纸包 (.auvela) 已导出。',
         confirm_delete: '再次点击确认删除', hide_btn: '隐藏', fav_add: '收藏', fav_rem: '取消收藏',
         on: '开启', off: '关闭', target_mon: '目标显示器', all_mons: '所有显示器', fit_mode: '缩放模式',
         fit_cover: '填充 (Cover)', fit_contain: '适应 (Contain)', fit_stretch: '拉伸 (Stretch)',
@@ -1169,6 +1172,7 @@
         stored_in_app: 'Uygulamada saklı (indirilen dosya silinebilir)', external_link: 'Harici dosya (henüz kopyalanmadı)',
         builtin_file: 'Uygulama klasöründe yerleşik', builtin_tag: 'Yerleşik', external_tag: 'Harici',
         copy_to_app: 'Uygulamaya kopyala', reveal_file: 'Dosyayı göster', perm_delete: 'Kalıcı olarak sil',
+        export_pack: '.auvela dışa aktar', toast_pack_exported: 'Topluluk paketi (.auvela) dışa aktarıldı.',
         confirm_delete: 'Silmek için tekrar tıklayın', hide_btn: 'Gizle', fav_add: 'Favorilere ekle', fav_rem: 'Favoriden çıkar',
         on: 'Açık', off: 'Kapalı', target_mon: 'Hedef monitör', all_mons: 'Tüm monitörler', fit_mode: 'Sığdırma modu',
         fit_cover: 'Kapla (Cover)', fit_contain: 'Sığdır (Contain)', fit_stretch: 'Uzat (Stretch)',
@@ -2452,8 +2456,9 @@
           <span class="storage-path">${escHtml(item.managed_dir || item.source_path)}</span>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
             <span class="spec-v">${item.builtin ? t('builtin_tag') : isManaged ? formatBytes(storedBytes) : t('external_tag')}</span>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
               ${!item.builtin && !isManaged ? `<button type="button" class="btn btn-secondary btn-sm" id="sheetMigrateBtn">${t('copy_to_app')}</button>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" id="sheetExportPackBtn">${t('export_pack')}</button>
               <button type="button" class="btn btn-secondary btn-sm" id="sheetRevealBtn">${t('reveal_file')}</button>
             </div>
           </div>
@@ -2541,6 +2546,21 @@
       document.getElementById('sheetRevealBtn').addEventListener('click', async () => {
         try { await api('/api/item/reveal', { id: item.id }); } catch (err) { showToast(err.message); }
       });
+      const expPackBtn = document.getElementById('sheetExportPackBtn');
+      if (expPackBtn) {
+        expPackBtn.addEventListener('click', async () => {
+          expPackBtn.disabled = true;
+          try {
+            const res = await api('/api/pack/export', { id: item.id });
+            if (!res.cancelled) {
+              showToast(`${t('toast_pack_exported')} (${formatBytes(res.total_bytes || 0)})`);
+            }
+          } catch (err) {
+            showToast(err.message);
+          }
+          expPackBtn.disabled = false;
+        });
+      }
 
       const migrateBtn = document.getElementById('sheetMigrateBtn');
       if (migrateBtn) {

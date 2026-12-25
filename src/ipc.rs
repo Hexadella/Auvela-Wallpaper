@@ -789,8 +789,8 @@ fn handle_api_client(
                     "All Wallpapers",
                     &[
                         "mp4", "webm", "mkv", "mov", "avi", "m4v", "wmv", "flv", "ts", "m2ts",
-                        "ogv", "gif", "apng", "html", "htm", "zip", "pkg", "json", "wgsl", "jpg",
-                        "jpeg", "png", "webp", "bmp", "tif", "tiff", "avif", "heic",
+                        "ogv", "gif", "apng", "html", "htm", "zip", "pkg", "auvela", "json",
+                        "wgsl", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff", "avif", "heic",
                     ],
                 )
                 .pick_file();
@@ -906,6 +906,43 @@ fn handle_api_client(
                 }
             } else {
                 send_error(&mut stream, 400, "Invalid trim-loop payload");
+            }
+        }
+        ("POST", "/api/pack/export") => {
+            if let Ok(req) = serde_json::from_slice::<ItemIdReq>(&body) {
+                let item_opt = {
+                    let st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                    st.config.items.iter().find(|i| i.id == req.id).cloned()
+                };
+                match item_opt {
+                    Some(item) => {
+                        let safe_name: String = item
+                            .title
+                            .chars()
+                            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+                            .take(48)
+                            .collect();
+                        let default_file = format!(
+                            "{}.auvela",
+                            if safe_name.trim_matches('-').is_empty() { "wallpaper" } else { safe_name.trim_matches('-') }
+                        );
+                        let picked = rfd::FileDialog::new()
+                            .set_title("Export Auvela Pack (.auvela)")
+                            .add_filter("Auvela Wallpaper Pack (.auvela)", &["auvela"])
+                            .set_file_name(&default_file)
+                            .save_file();
+                        match picked {
+                            Some(dest) => match crate::backup::export_auvela_pack(&item, &project_root_dir(), &dest) {
+                                Ok(summary) => send_json(&mut stream, 200, &summary),
+                                Err(e) => send_error(&mut stream, 400, &e),
+                            },
+                            None => send_json(&mut stream, 200, &serde_json::json!({ "cancelled": true })),
+                        }
+                    }
+                    None => send_error(&mut stream, 404, "Wallpaper tidak ditemukan."),
+                }
+            } else {
+                send_error(&mut stream, 400, "Invalid pack export payload");
             }
         }
         _ => send_error(&mut stream, 404, "Not found"),
@@ -2129,6 +2166,25 @@ fn register_local_file(
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
+
+    if initial_ext == "auvela" {
+        let next_order = {
+            let st = shared.lock().unwrap_or_else(|e| e.into_inner());
+            st.config
+                .items
+                .iter()
+                .map(|i| i.added_order)
+                .max()
+                .unwrap_or(0)
+                + 1
+        };
+        let item = crate::backup::import_auvela_pack(&path, &id, &vault_dir, next_order)?;
+        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+        st.config.items.insert(0, item.clone());
+        st.invalidate_storage_cache();
+        let _ = save_config(&st.config);
+        return Ok(item);
+    }
 
     if initial_ext == "json" {
         let raw_json = fs::read_to_string(&path).map_err(|e| e.to_string())?;
