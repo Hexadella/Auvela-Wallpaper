@@ -399,6 +399,9 @@ impl WallpaperEngine {
                 shader_hue: item.shader_hue,
                 shader_brightness: item.shader_brightness,
                 shader_intensity: item.shader_intensity,
+                video_brightness: item.video_brightness,
+                video_contrast: item.video_contrast,
+                video_saturation: item.video_saturation,
             };
 
             if let Some(worker) = self.workers.get_mut(&key) {
@@ -435,6 +438,9 @@ impl WallpaperEngine {
                     shader_hue: item.shader_hue,
                     shader_brightness: item.shader_brightness,
                     shader_intensity: item.shader_intensity,
+                    video_brightness: item.video_brightness,
+                    video_contrast: item.video_contrast,
+                    video_saturation: item.video_saturation,
                     ready_event: event_name,
                 };
 
@@ -572,6 +578,9 @@ impl WallpaperEngine {
                     shader_hue: item.shader_hue,
                     shader_brightness: item.shader_brightness,
                     shader_intensity: item.shader_intensity,
+                    video_brightness: item.video_brightness,
+                    video_contrast: item.video_contrast,
+                    video_saturation: item.video_saturation,
                 };
                 worker.send_msg(&msg);
                 worker.last_sent = msg;

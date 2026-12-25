@@ -905,6 +905,7 @@
         fit_cover: 'Cover (fill screen)', fit_contain: 'Contain (keep ratio)', fit_stretch: 'Stretch',
         speed: 'Speed', volume: 'Audio volume', type_k: 'Type', res_k: 'Resolution', fps_k: 'Frame rate', ratio_k: 'Aspect ratio',
         shader_hue: 'Shader hue shift', shader_bright: 'Shader brightness', shader_intense: 'Effect / audio intensity', reset_shader: 'Reset shader look',
+        vid_bright: 'Video brightness / dim', vid_contrast: 'Video contrast', vid_sat: 'Video saturation', reset_vid_eq: 'Reset video color',
         trim_title: 'Trim & Seamless Loop (FFmpeg)', trim_start: 'Start (sec)', trim_dur: 'Duration (2-60s)',
         trim_xfade: '0.5s seamless crossfade loop', trim_btn: 'Create seamless loop', trim_busy: 'Processing video...',
         toast_loop_ready: 'Seamless loop created and added to library.',
@@ -996,6 +997,7 @@
         fit_cover: 'Cover (penuh layar)', fit_contain: 'Contain (sesuai rasio)', fit_stretch: 'Stretch (regangkan)',
         speed: 'Kecepatan', volume: 'Volume audio', type_k: 'Tipe', res_k: 'Resolusi', fps_k: 'Frame rate', ratio_k: 'Rasio',
         shader_hue: 'Geser warna (Hue)', shader_bright: 'Kecerahan shader', shader_intense: 'Intensitas efek / audio', reset_shader: 'Reset tampilan shader',
+        vid_bright: 'Kecerahan / redup video', vid_contrast: 'Kontras video', vid_sat: 'Saturasi warna video', reset_vid_eq: 'Reset warna video',
         trim_title: 'Potong & Seamless Loop (FFmpeg)', trim_start: 'Mulai (detik)', trim_dur: 'Durasi (2-60 dtk)',
         trim_xfade: 'Crossfade mulus 0.5 detik di ujung loop', trim_btn: 'Buat loop mulus', trim_busy: 'Memproses video...',
         toast_loop_ready: 'Loop mulus selesai dibuat dan masuk koleksi.',
@@ -1087,6 +1089,7 @@
         fit_cover: '填充 (Cover)', fit_contain: '适应 (Contain)', fit_stretch: '拉伸 (Stretch)',
         speed: '播放速度', volume: '音量', type_k: '类型', res_k: '分辨率', fps_k: '帧率', ratio_k: '比例',
         shader_hue: '着色器色相偏移', shader_bright: '着色器亮度', shader_intense: '特效 / 音频强度', reset_shader: '重置着色器外观',
+        vid_bright: '视频亮度 / 暗度', vid_contrast: '视频对比度', vid_sat: '视频饱和度', reset_vid_eq: '重置视频色彩',
         trim_title: '裁剪与无缝循环 (FFmpeg)', trim_start: '开始时间（秒）', trim_dur: '时长（2-60秒）',
         trim_xfade: '0.5 秒首尾无缝淡入淡出', trim_btn: '生成无缝循环', trim_busy: '正在处理视频...',
         toast_loop_ready: '无缝循环视频已生成并添加到图库。',
@@ -1178,6 +1181,7 @@
         fit_cover: 'Kapla (Cover)', fit_contain: 'Sığdır (Contain)', fit_stretch: 'Uzat (Stretch)',
         speed: 'Hız', volume: 'Ses düzeyi', type_k: 'Tür', res_k: 'Çözünürlük', fps_k: 'Kare hızı', ratio_k: 'En-boy oranı',
         shader_hue: 'Shader renk tonu', shader_bright: 'Shader parlaklığı', shader_intense: 'Efekt / ses yoğunluğu', reset_shader: 'Shader görünümünü sıfırla',
+        vid_bright: 'Video parlaklığı / karartma', vid_contrast: 'Video kontrastı', vid_sat: 'Video doygunluğu', reset_vid_eq: 'Video rengini sıfırla',
         trim_title: 'Kırp & Kusursuz Döngü (FFmpeg)', trim_start: 'Başlangıç (sn)', trim_dur: 'Süre (2-60 sn)',
         trim_xfade: '0.5 sn kusursuz geçiş döngüsü', trim_btn: 'Kusursuz döngü oluştur', trim_busy: 'Video işleniyor...',
         toast_loop_ready: 'Kusursuz döngü oluşturuldu ve kütüphaneye eklendi.',
@@ -2500,6 +2504,19 @@
           <input type="range" id="sheetVol" min="0" max="100" step="5" value="${item.volume}" ${item.type !== 'video' ? 'disabled' : ''}>
         </div>
         ${item.type === 'video' ? `
+          <div class="field-stack">
+            <label for="sheetVidBright">${t('vid_bright')} <span class="spec-v" id="sheetVidBrightVal">${item.video_brightness || 0}</span></label>
+            <input type="range" id="sheetVidBright" min="-100" max="100" step="5" value="${item.video_brightness || 0}">
+          </div>
+          <div class="field-stack">
+            <label for="sheetVidContrast">${t('vid_contrast')} <span class="spec-v" id="sheetVidContrastVal">${item.video_contrast || 0}</span></label>
+            <input type="range" id="sheetVidContrast" min="-100" max="100" step="5" value="${item.video_contrast || 0}">
+          </div>
+          <div class="field-stack">
+            <label for="sheetVidSat">${t('vid_sat')} <span class="spec-v" id="sheetVidSatVal">${item.video_saturation || 0}</span></label>
+            <input type="range" id="sheetVidSat" min="-100" max="100" step="5" value="${item.video_saturation || 0}">
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="sheetVidEqReset">${t('reset_vid_eq')}</button>
           <div class="storage-box" style="gap:8px;">
             <span class="spec-k">${t('trim_title')}</span>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -2598,6 +2615,51 @@
         });
       }
       const trimRunBtn = document.getElementById('sheetTrimRunBtn');
+      if (item.type === 'video') {
+        let vidEqTimer = null;
+        const pushVidEq = (payload, immediate = false) => {
+          if (vidEqTimer) clearTimeout(vidEqTimer);
+          const send = async () => {
+            await api('/api/item/update', Object.assign({ id: item.id }, payload));
+            await refreshState();
+          };
+          if (immediate) send();
+          else vidEqTimer = setTimeout(send, 80);
+        };
+        const vbEl = document.getElementById('sheetVidBright');
+        const vcEl = document.getElementById('sheetVidContrast');
+        const vsEl = document.getElementById('sheetVidSat');
+        const vrEl = document.getElementById('sheetVidEqReset');
+        if (vbEl) {
+          vbEl.addEventListener('input', (e) => {
+            document.getElementById('sheetVidBrightVal').textContent = e.target.value;
+            pushVidEq({ video_brightness: Number(e.target.value) });
+          });
+          vbEl.addEventListener('change', (e) => pushVidEq({ video_brightness: Number(e.target.value) }, true));
+        }
+        if (vcEl) {
+          vcEl.addEventListener('input', (e) => {
+            document.getElementById('sheetVidContrastVal').textContent = e.target.value;
+            pushVidEq({ video_contrast: Number(e.target.value) });
+          });
+          vcEl.addEventListener('change', (e) => pushVidEq({ video_contrast: Number(e.target.value) }, true));
+        }
+        if (vsEl) {
+          vsEl.addEventListener('input', (e) => {
+            document.getElementById('sheetVidSatVal').textContent = e.target.value;
+            pushVidEq({ video_saturation: Number(e.target.value) });
+          });
+          vsEl.addEventListener('change', (e) => pushVidEq({ video_saturation: Number(e.target.value) }, true));
+        }
+        if (vrEl) {
+          vrEl.addEventListener('click', async () => {
+            if (vbEl) { vbEl.value = 0; document.getElementById('sheetVidBrightVal').textContent = '0'; }
+            if (vcEl) { vcEl.value = 0; document.getElementById('sheetVidContrastVal').textContent = '0'; }
+            if (vsEl) { vsEl.value = 0; document.getElementById('sheetVidSatVal').textContent = '0'; }
+            await pushVidEq({ video_brightness: 0, video_contrast: 0, video_saturation: 0 }, true);
+          });
+        }
+      }
       if (trimRunBtn) {
         trimRunBtn.addEventListener('click', async () => {
           trimRunBtn.disabled = true;

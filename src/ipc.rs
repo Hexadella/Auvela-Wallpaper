@@ -259,6 +259,9 @@ struct UpdateItemReq {
     shader_hue: Option<f32>,
     shader_brightness: Option<f32>,
     shader_intensity: Option<f32>,
+    video_brightness: Option<i32>,
+    video_contrast: Option<i32>,
+    video_saturation: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -681,6 +684,15 @@ fn handle_api_client(
                         if v.is_finite() {
                             item.shader_intensity = v.clamp(0.0, 2.0);
                         }
+                    }
+                    if let Some(v) = req.video_brightness {
+                        item.video_brightness = v.clamp(-100, 100);
+                    }
+                    if let Some(v) = req.video_contrast {
+                        item.video_contrast = v.clamp(-100, 100);
+                    }
+                    if let Some(v) = req.video_saturation {
+                        item.video_saturation = v.clamp(-100, 100);
                     }
                 }
                 let _ = save_config(&st.config);
@@ -1284,6 +1296,9 @@ fn register_remote_url(
         shader_hue: 0.0,
         shader_brightness: 1.0,
         shader_intensity: 1.0,
+        video_brightness: 0,
+        video_contrast: 0,
+        video_saturation: 0,
     };
     st.config.items.insert(0, item.clone());
     st.invalidate_storage_cache();
@@ -2424,6 +2439,9 @@ fn register_local_file(
         shader_hue: 0.0,
         shader_brightness: 1.0,
         shader_intensity: 1.0,
+        video_brightness: 0,
+        video_contrast: 0,
+        video_saturation: 0,
     };
 
     st.config.items.insert(0, item.clone());
@@ -2772,6 +2790,9 @@ mod tests {
             shader_hue: 0.0,
             shader_brightness: 1.0,
             shader_intensity: 1.0,
+            video_brightness: 0,
+            video_contrast: 0,
+            video_saturation: 0,
         });
         let eng = WallpaperEngine::new(true);
         let shared = Arc::new(Mutex::new(SharedState {
@@ -3370,6 +3391,9 @@ mod tests {
                 shader_hue: 0.0,
                 shader_brightness: 1.0,
                 shader_intensity: 1.0,
+                video_brightness: 0,
+                video_contrast: 0,
+                video_saturation: 0,
             });
         }
 

@@ -391,6 +391,13 @@ impl MpvPlayer {
         }
     }
 
+    pub fn set_video_eq(&self, brightness: i32, contrast: i32, saturation: i32) {
+        let (b, c, s) = clamp_video_eq(brightness, contrast, saturation);
+        self.set_prop("brightness", &b.to_string());
+        self.set_prop("contrast", &c.to_string());
+        self.set_prop("saturation", &s.to_string());
+    }
+
     fn set_prop(&self, key: &str, val: &str) {
         if let (Ok(ck), Ok(cv)) = (CString::new(key), CString::new(val)) {
             // SAFETY: `self.handle` is live and `ck`/`cv` are valid NUL-terminated C strings.
@@ -407,6 +414,14 @@ fn audio_track_mode(volume: u32) -> (&'static str, &'static str) {
     } else {
         ("auto", "no")
     }
+}
+
+fn clamp_video_eq(brightness: i32, contrast: i32, saturation: i32) -> (i32, i32, i32) {
+    (
+        brightness.clamp(-100, 100),
+        contrast.clamp(-100, 100),
+        saturation.clamp(-100, 100),
+    )
 }
 
 fn mpv_err_str(api: &MpvApi, code: c_int) -> String {
@@ -435,7 +450,7 @@ impl Drop for MpvPlayer {
 
 #[cfg(test)]
 mod tests {
-    use super::{audio_track_mode, find_libmpv_path};
+    use super::{audio_track_mode, clamp_video_eq, find_libmpv_path};
 
     #[test]
     fn find_libmpv_path_only_returns_absolute_app_owned_path() {
@@ -453,5 +468,11 @@ mod tests {
         assert_eq!(audio_track_mode(0), ("no", "yes"));
         assert_eq!(audio_track_mode(1), ("auto", "no"));
         assert_eq!(audio_track_mode(100), ("auto", "no"));
+    }
+
+    #[test]
+    fn video_eq_clamps_to_libmpv_range() {
+        assert_eq!(clamp_video_eq(0, 0, 0), (0, 0, 0));
+        assert_eq!(clamp_video_eq(-250, 180, -35), (-100, 100, -35));
     }
 }

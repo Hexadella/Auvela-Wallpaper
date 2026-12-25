@@ -41,6 +41,12 @@ pub struct WorkerLaunchConfig {
     pub shader_brightness: f32,
     #[serde(default = "default_shader_one")]
     pub shader_intensity: f32,
+    #[serde(default)]
+    pub video_brightness: i32,
+    #[serde(default)]
+    pub video_contrast: i32,
+    #[serde(default)]
+    pub video_saturation: i32,
     pub ready_event: Option<String>,
 }
 
@@ -66,6 +72,12 @@ pub enum WorkerControlMsg {
         shader_brightness: f32,
         #[serde(default = "default_shader_one")]
         shader_intensity: f32,
+        #[serde(default)]
+        video_brightness: i32,
+        #[serde(default)]
+        video_contrast: i32,
+        #[serde(default)]
+        video_saturation: i32,
     },
     Stop,
 }
@@ -77,6 +89,9 @@ struct VideoState {
     volume: u32,
     smart_muted: bool,
     fit: FitMode,
+    brightness: i32,
+    contrast: i32,
+    saturation: i32,
     dirty: bool,
 }
 
@@ -110,6 +125,9 @@ pub fn run_isolated_worker() {
         volume: cfg.volume,
         smart_muted: cfg.smart_muted,
         fit: cfg.fit.clone(),
+        brightness: cfg.video_brightness,
+        contrast: cfg.video_contrast,
+        saturation: cfg.video_saturation,
         dirty: false,
     }));
 
@@ -145,6 +163,9 @@ pub fn run_isolated_worker() {
                         shader_hue,
                         shader_brightness,
                         shader_intensity,
+                        video_brightness,
+                        video_contrast,
+                        video_saturation,
                     } => {
                         if let Ok(mut c) = ctrl_r.lock() {
                             c.paused = paused;
@@ -162,6 +183,9 @@ pub fn run_isolated_worker() {
                             v.volume = volume;
                             v.smart_muted = smart_muted;
                             v.fit = fit;
+                            v.brightness = video_brightness;
+                            v.contrast = video_contrast;
+                            v.saturation = video_saturation;
                             v.dirty = true;
                         }
                     }
@@ -263,6 +287,7 @@ fn run_video_loop(
         init.paused,
         preferred_gpu.as_deref(),
     )?;
+    player.set_video_eq(init.brightness, init.contrast, init.saturation);
 
     host.ensure_behind_icons();
     lower_thread_priority();
@@ -312,6 +337,7 @@ fn run_video_loop(
             player.set_speed(u.speed);
             player.set_volume(if u.smart_muted { 0 } else { u.volume });
             player.apply_fit(&u.fit);
+            player.set_video_eq(u.brightness, u.contrast, u.saturation);
             if u.paused && !was_paused {
                 trim_process_memory();
             }

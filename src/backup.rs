@@ -44,6 +44,12 @@ pub struct AuvelaPackManifest {
     #[serde(default = "default_pack_unit")]
     pub shader_intensity: f32,
     #[serde(default)]
+    pub video_brightness: i32,
+    #[serde(default)]
+    pub video_contrast: i32,
+    #[serde(default)]
+    pub video_saturation: i32,
+    #[serde(default)]
     pub ambient_a: String,
     #[serde(default)]
     pub ambient_b: String,
@@ -776,6 +782,9 @@ fn export_auvela_pack_with_dirs(
             shader_hue: item.shader_hue.clamp(-180.0, 180.0),
             shader_brightness: item.shader_brightness.clamp(0.3, 1.7),
             shader_intensity: item.shader_intensity.clamp(0.0, 2.0),
+            video_brightness: item.video_brightness.clamp(-100, 100),
+            video_contrast: item.video_contrast.clamp(-100, 100),
+            video_saturation: item.video_saturation.clamp(-100, 100),
             ambient_a: item.ambient_a.clone(),
             ambient_b: item.ambient_b.clone(),
         };
@@ -954,6 +963,9 @@ fn import_auvela_pack_with_dirs(
             } else {
                 1.0
             },
+            video_brightness: manifest.video_brightness.clamp(-100, 100),
+            video_contrast: manifest.video_contrast.clamp(-100, 100),
+            video_saturation: manifest.video_saturation.clamp(-100, 100),
         })
     })();
 
@@ -1018,6 +1030,9 @@ mod tests {
                 shader_hue: 0.0,
                 shader_brightness: 1.0,
                 shader_intensity: 1.0,
+                video_brightness: 0,
+                video_contrast: 0,
+                video_saturation: 0,
             },
         );
         cfg.assignments.insert("mon-1".into(), "local-99".into());
@@ -1120,6 +1135,9 @@ mod tests {
             shader_hue: 120.0,
             shader_brightness: 1.25,
             shader_intensity: 1.6,
+            video_brightness: -20,
+            video_contrast: 10,
+            video_saturation: -15,
         };
 
         let pack_file = root.join("neon-ember.auvela");
@@ -1136,6 +1154,9 @@ mod tests {
         assert!((imported.shader_hue - 120.0).abs() < 0.01);
         assert!((imported.shader_brightness - 1.25).abs() < 0.01);
         assert!((imported.shader_intensity - 1.6).abs() < 0.01);
+        assert_eq!(imported.video_brightness, -20);
+        assert_eq!(imported.video_contrast, 10);
+        assert_eq!(imported.video_saturation, -15);
         assert_eq!(imported.thumb, "/thumbs/local-77.jpg");
         assert!(Path::new(&imported.source_path).is_file());
         assert!(app_b.join("thumbs").join("local-77.jpg").is_file());

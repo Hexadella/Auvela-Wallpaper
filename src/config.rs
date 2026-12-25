@@ -65,6 +65,12 @@ pub struct WallpaperItem {
     pub shader_brightness: f32,
     #[serde(default = "default_shader_unit")]
     pub shader_intensity: f32,
+    #[serde(default)]
+    pub video_brightness: i32,
+    #[serde(default)]
+    pub video_contrast: i32,
+    #[serde(default)]
+    pub video_saturation: i32,
 }
 
 fn default_shader_unit() -> f32 {
@@ -529,6 +535,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             shader_hue: 0.0,
             shader_brightness: 1.0,
             shader_intensity: 1.0,
+            video_brightness: 0,
+            video_contrast: 0,
+            video_saturation: 0,
         },
         WallpaperItem {
             id: "copper-dunes".into(),
@@ -553,6 +562,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             shader_hue: 0.0,
             shader_brightness: 1.0,
             shader_intensity: 1.0,
+            video_brightness: 0,
+            video_contrast: 0,
+            video_saturation: 0,
         },
         WallpaperItem {
             id: "alpine-mist".into(),
@@ -577,6 +589,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             shader_hue: 0.0,
             shader_brightness: 1.0,
             shader_intensity: 1.0,
+            video_brightness: 0,
+            video_contrast: 0,
+            video_saturation: 0,
         },
         WallpaperItem {
             id: "glass-waves".into(),
@@ -601,6 +616,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             shader_hue: 0.0,
             shader_brightness: 1.0,
             shader_intensity: 1.0,
+            video_brightness: 0,
+            video_contrast: 0,
+            video_saturation: 0,
         },
         WallpaperItem {
             id: "kyoto-rain".into(),
@@ -625,6 +643,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             shader_hue: 0.0,
             shader_brightness: 1.0,
             shader_intensity: 1.0,
+            video_brightness: 0,
+            video_contrast: 0,
+            video_saturation: 0,
         },
         WallpaperItem {
             id: "basalt-coast".into(),
@@ -649,6 +670,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             shader_hue: 0.0,
             shader_brightness: 1.0,
             shader_intensity: 1.0,
+            video_brightness: 0,
+            video_contrast: 0,
+            video_saturation: 0,
         },
         WallpaperItem {
             id: "orbital-eclipse".into(),
@@ -673,6 +697,9 @@ pub fn default_config(root: &Path) -> AppConfig {
             shader_hue: 0.0,
             shader_brightness: 1.0,
             shader_intensity: 1.0,
+            video_brightness: 0,
+            video_contrast: 0,
+            video_saturation: 0,
         },
     ];
 
@@ -938,6 +965,9 @@ mod tests {
                 shader_hue: 0.0,
                 shader_brightness: 1.0,
                 shader_intensity: 1.0,
+                video_brightness: 0,
+                video_contrast: 0,
+                video_saturation: 0,
             },
         );
         fs::write(
