@@ -1353,26 +1353,35 @@ fn resolve_safe_project_file(project_dir: &Path, rel_file: &str) -> Result<PathB
     Ok(canon_target)
 }
 
-fn system32_tar_path() -> PathBuf {
-    let root = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    root.join("System32").join("tar.exe")
+struct ZipEntryMeta {
+    rel_path: PathBuf,
+    is_dir: bool,
+    method: u16,
+    comp_size: u64,
+    uncomp_size: u64,
+    local_header_offset: u64,
 }
 
-/// Inspects a ZIP archive's Central Directory before extraction to block Zip Bombs,
-/// Zip Slip path traversal, and UNIX symlink entries without extra crate dependencies.
-fn validate_zip_archive(zip_path: &Path) -> Result<(), String> {
+/// Parses and validates a ZIP archive's offset-0 signature and Central Directory before extraction
+/// to block polyglot archives, Zip Bombs, Zip Slip path traversal, encryption, and UNIX symlinks.
+fn parse_and_validate_zip_entries(file: &mut fs::File) -> Result<(u64, Vec<ZipEntryMeta>), String> {
     use std::io::{Seek, SeekFrom};
     use std::path::Component;
 
-    let mut file = fs::File::open(zip_path).map_err(|e| format!("Gagal membuka .zip: {}", e))?;
     let file_len = file
         .metadata()
         .map_err(|e| format!("Gagal membaca metadata .zip: {}", e))?
         .len();
     if file_len < 22 {
         return Err("Arsip .zip tidak valid atau terlalu pendek.".into());
+    }
+
+    // Require Local File Header signature PK\x03\x04 at offset 0 to reject polyglot archives (.tar.gz/.7z + ZIP tail).
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic).map_err(|e| e.to_string())?;
+    if magic != [0x50, 0x4B, 0x03, 0x04] {
+        return Err("Header awal .zip tidak valid (bukan arsip ZIP murni di offset 0).".into());
     }
 
     let tail_len = file_len.min(65_557) as usize;
@@ -1392,22 +1401,36 @@ fn validate_zip_archive(zip_path: &Path) -> Result<(), String> {
             }
         }
     }
-    let eocd_idx = eocd_rel.ok_or_else(|| "Header Central Directory .zip tidak ditemukan.".to_string())?;
+    let eocd_idx =
+        eocd_rel.ok_or_else(|| "Header Central Directory .zip tidak ditemukan.".to_string())?;
     let eocd = &tail[eocd_idx..eocd_idx + 22];
     let eocd_abs = tail_start + eocd_idx as u64;
 
+    let disk_num = u16::from_le_bytes([eocd[4], eocd[5]]);
+    let cd_start_disk = u16::from_le_bytes([eocd[6], eocd[7]]);
+    let entries_on_disk = u16::from_le_bytes([eocd[8], eocd[9]]);
     let total_entries = u16::from_le_bytes([eocd[10], eocd[11]]);
     let cd_size = u64::from(u32::from_le_bytes([eocd[12], eocd[13], eocd[14], eocd[15]]));
     let cd_offset = u64::from(u32::from_le_bytes([eocd[16], eocd[17], eocd[18], eocd[19]]));
 
-    if total_entries == 0 || total_entries == u16::MAX || cd_size == u64::from(u32::MAX) || cd_offset == u64::from(u32::MAX) {
+    if disk_num != 0 || cd_start_disk != 0 || entries_on_disk != total_entries {
+        return Err("Arsip .zip multi-disk tidak didukung.".into());
+    }
+    if total_entries == 0
+        || total_entries == u16::MAX
+        || cd_size == u64::from(u32::MAX)
+        || cd_offset == u64::from(u32::MAX)
+    {
         return Err("Arsip .zip kosong atau memakai ekstensi ZIP64 yang tidak didukung.".into());
     }
     if usize::from(total_entries) > MAX_COPY_FILES {
         return Err("Jumlah file di dalam arsip .zip melebihi batas aman 4096 file.".into());
     }
     if cd_size > 16 * 1024 * 1024
-        || cd_offset.checked_add(cd_size).map(|end| end > eocd_abs).unwrap_or(true)
+        || cd_offset
+            .checked_add(cd_size)
+            .map(|end| end > eocd_abs)
+            .unwrap_or(true)
     {
         return Err("Struktur Central Directory .zip rusak atau melebihi batas.".into());
     }
@@ -1417,6 +1440,7 @@ fn validate_zip_archive(zip_path: &Path) -> Result<(), String> {
     let mut cd = vec![0u8; cd_size as usize];
     file.read_exact(&mut cd).map_err(|e| e.to_string())?;
 
+    let mut entries = Vec::with_capacity(usize::from(total_entries));
     let mut pos = 0usize;
     let mut total_uncompressed = 0u64;
     for _ in 0..total_entries {
@@ -1424,6 +1448,8 @@ fn validate_zip_archive(zip_path: &Path) -> Result<(), String> {
             return Err("Entry Central Directory .zip rusak.".into());
         }
         let version_made_by = u16::from_le_bytes([cd[pos + 4], cd[pos + 5]]);
+        let flags = u16::from_le_bytes([cd[pos + 8], cd[pos + 9]]);
+        let method = u16::from_le_bytes([cd[pos + 10], cd[pos + 11]]);
         let comp_size = u64::from(u32::from_le_bytes([
             cd[pos + 20],
             cd[pos + 21],
@@ -1445,14 +1471,43 @@ fn validate_zip_archive(zip_path: &Path) -> Result<(), String> {
             cd[pos + 40],
             cd[pos + 41],
         ]);
+        let local_header_offset = u64::from(u32::from_le_bytes([
+            cd[pos + 42],
+            cd[pos + 43],
+            cd[pos + 44],
+            cd[pos + 45],
+        ]));
 
-        if comp_size == u64::from(u32::MAX) || uncomp_size == u64::from(u32::MAX) {
+        if (flags & 0x0001) != 0 {
+            return Err("Arsip .zip terenkripsi tidak didukung.".into());
+        }
+        if !matches!(method, 0 | 8) {
+            return Err(format!(
+                "Metode kompresi .zip ({}) tidak didukung (hanya Store/Deflate).",
+                method
+            ));
+        }
+        if comp_size == u64::from(u32::MAX)
+            || uncomp_size == u64::from(u32::MAX)
+            || local_header_offset == u64::from(u32::MAX)
+        {
             return Err("Entry .zip berukuran ZIP64 tidak didukung.".into());
+        }
+        if local_header_offset >= cd_offset {
+            return Err("Offset Local File Header .zip tidak valid.".into());
+        }
+        if method == 0 && comp_size != uncomp_size {
+            return Err("Ukuran entry Store .zip tidak konsisten.".into());
         }
         let host_os = version_made_by >> 8;
         let unix_mode = (ext_attr >> 16) & 0o170000;
-        if host_os == 3 && unix_mode == 0o120000 {
-            return Err("Arsip .zip mengandung symlink yang tidak diizinkan.".into());
+        if host_os == 3
+            && matches!(
+                unix_mode,
+                0o120000 | 0o060000 | 0o020000 | 0o010000 | 0o140000
+            )
+        {
+            return Err("Arsip .zip mengandung symlink atau file khusus yang tidak diizinkan.".into());
         }
 
         let name_end = pos
@@ -1477,23 +1532,194 @@ fn validate_zip_archive(zip_path: &Path) -> Result<(), String> {
         {
             return Err("Arsip .zip mengandung path berbahaya.".into());
         }
+        let is_dir = name.ends_with('/') || name.ends_with('\\');
         let norm = name.replace('\\', "/");
+        let mut clean_rel = PathBuf::new();
         for comp in Path::new(&norm).components() {
-            if matches!(
-                comp,
-                Component::ParentDir | Component::RootDir | Component::Prefix(_)
-            ) {
-                return Err("Arsip .zip mengandung path traversal (..).".into());
+            match comp {
+                Component::Normal(part) => clean_rel.push(part),
+                Component::CurDir => {}
+                Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                    return Err("Arsip .zip mengandung path traversal (..).".into());
+                }
             }
+        }
+        if clean_rel.as_os_str().is_empty() {
+            return Err("Nama entry .zip kosong setelah normalisasi.".into());
         }
 
         total_uncompressed = total_uncompressed.saturating_add(uncomp_size);
         if total_uncompressed > MAX_COPY_BYTES {
             return Err("Ukuran ekstraksi arsip .zip melebihi batas aman 600 MB.".into());
         }
+
+        entries.push(ZipEntryMeta {
+            rel_path: clean_rel,
+            is_dir,
+            method,
+            comp_size,
+            uncomp_size,
+            local_header_offset,
+        });
         pos = next_pos;
     }
 
+    Ok((file_len, entries))
+}
+
+#[cfg(test)]
+fn validate_zip_archive(zip_path: &Path) -> Result<(), String> {
+    let mut file = fs::File::open(zip_path).map_err(|e| format!("Gagal membuka .zip: {}", e))?;
+    parse_and_validate_zip_entries(&mut file)?;
+    Ok(())
+}
+
+fn stream_bounded_zip_entry<R: Read>(
+    reader: &mut R,
+    out_file: &mut fs::File,
+    claimed_uncomp: u64,
+    total_written: &mut u64,
+) -> Result<(), String> {
+    let mut buf = [0u8; 65_536];
+    let mut entry_written = 0u64;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| format!("Gagal mendekompresi entry .zip: {}", e))?;
+        if n == 0 {
+            break;
+        }
+        let chunk = n as u64;
+        entry_written = entry_written.saturating_add(chunk);
+        *total_written = total_written.saturating_add(chunk);
+        if entry_written > claimed_uncomp {
+            return Err(
+                "Ukuran dekompresi entry .zip melebihi header (terindikasi Zip Bomb).".into(),
+            );
+        }
+        if *total_written > MAX_COPY_BYTES {
+            return Err("Total ukuran ekstraksi arsip .zip melebihi batas aman 600 MB.".into());
+        }
+        out_file
+            .write_all(&buf[..n])
+            .map_err(|e| format!("Gagal menulis file ekstraksi .zip: {}", e))?;
+    }
+    if entry_written != claimed_uncomp {
+        return Err("Ukuran dekompresi entry .zip tidak cocok dengan header.".into());
+    }
+    Ok(())
+}
+
+/// Pure-Rust streaming ZIP extractor replacing external tar.exe: enforces offset-0 ZIP header,
+/// strict entry/path validation, and hard byte caps during live DEFLATE decompression.
+fn extract_zip_safely(zip_path: &Path, dest_dir: &Path) -> Result<(), String> {
+    use std::io::{Seek, SeekFrom};
+
+    let mut file = fs::File::open(zip_path).map_err(|e| format!("Gagal membuka .zip: {}", e))?;
+    let (file_len, entries) = parse_and_validate_zip_entries(&mut file)?;
+    fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
+
+    let extract_res: Result<(), String> = (|| {
+        let canon_dest = fs::canonicalize(dest_dir)
+            .map_err(|e| format!("Folder tujuan ekstraksi .zip tidak valid: {}", e))?;
+        let mut total_written = 0u64;
+        let mut file_count = 0usize;
+
+        for entry in &entries {
+            let target = canon_dest.join(&entry.rel_path);
+            if entry.is_dir {
+                fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+                continue;
+            }
+
+            file_count += 1;
+            if file_count > MAX_COPY_FILES {
+                return Err("Jumlah file ekstraksi .zip melebihi batas aman 4096 file.".into());
+            }
+
+            file.seek(SeekFrom::Start(entry.local_header_offset))
+                .map_err(|e| e.to_string())?;
+            let mut lfh = [0u8; 30];
+            file.read_exact(&mut lfh)
+                .map_err(|_| "Local File Header .zip terpotong.".to_string())?;
+            if lfh[0..4] != [0x50, 0x4B, 0x03, 0x04] {
+                return Err("Signature Local File Header .zip tidak valid.".into());
+            }
+            let lfh_flags = u16::from_le_bytes([lfh[6], lfh[7]]);
+            let lfh_method = u16::from_le_bytes([lfh[8], lfh[9]]);
+            let lfh_comp = u64::from(u32::from_le_bytes([lfh[18], lfh[19], lfh[20], lfh[21]]));
+            let lfh_uncomp = u64::from(u32::from_le_bytes([lfh[22], lfh[23], lfh[24], lfh[25]]));
+            let lfh_name_len = u64::from(u16::from_le_bytes([lfh[26], lfh[27]]));
+            let lfh_extra_len = u64::from(u16::from_le_bytes([lfh[28], lfh[29]]));
+
+            if (lfh_flags & 0x0001) != 0 || lfh_method != entry.method {
+                return Err("Header lokal .zip tidak cocok dengan Central Directory.".into());
+            }
+            if (lfh_flags & 0x0008) == 0
+                && (lfh_comp != entry.comp_size || lfh_uncomp != entry.uncomp_size)
+            {
+                return Err("Ukuran header lokal .zip tidak cocok dengan Central Directory.".into());
+            }
+
+            let data_start = entry
+                .local_header_offset
+                .checked_add(30)
+                .and_then(|v| v.checked_add(lfh_name_len))
+                .and_then(|v| v.checked_add(lfh_extra_len))
+                .ok_or_else(|| "Offset data entry .zip overflow.".to_string())?;
+            let data_end = data_start
+                .checked_add(entry.comp_size)
+                .ok_or_else(|| "Ukuran data entry .zip overflow.".to_string())?;
+            if data_end > file_len {
+                return Err("Data terkompresi entry .zip melebihi ukuran file.".into());
+            }
+
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                let canon_parent = fs::canonicalize(parent)
+                    .map_err(|_| "Folder target ekstraksi .zip tidak valid.".to_string())?;
+                if !canon_parent.starts_with(&canon_dest) {
+                    return Err("Path ekstraksi .zip keluar dari folder vault.".into());
+                }
+            }
+
+            file.seek(SeekFrom::Start(data_start))
+                .map_err(|e| e.to_string())?;
+            let mut out_file = fs::File::create(&target)
+                .map_err(|e| format!("Gagal membuat file hasil ekstraksi .zip: {}", e))?;
+
+            let mut limited = (&mut file).take(entry.comp_size);
+            match entry.method {
+                0 => {
+                    stream_bounded_zip_entry(
+                        &mut limited,
+                        &mut out_file,
+                        entry.uncomp_size,
+                        &mut total_written,
+                    )?;
+                }
+                8 => {
+                    let mut decoder = flate2::read::DeflateDecoder::new(limited);
+                    stream_bounded_zip_entry(
+                        &mut decoder,
+                        &mut out_file,
+                        entry.uncomp_size,
+                        &mut total_written,
+                    )?;
+                }
+                _ => {
+                    return Err("Metode kompresi .zip tidak didukung.".into());
+                }
+            }
+        }
+
+        verify_extracted_vault(dest_dir)
+    })();
+
+    if let Err(e) = extract_res {
+        let _ = fs::remove_dir_all(dest_dir);
+        return Err(e);
+    }
     Ok(())
 }
 
@@ -1577,27 +1803,7 @@ fn register_local_file(
         let project_dir = path.parent().unwrap_or_else(|| Path::new("."));
         path = resolve_safe_project_file(project_dir, rel_file)?;
     } else if initial_ext == "zip" {
-        validate_zip_archive(&path)?;
-        fs::create_dir_all(&vault_dir).map_err(|e| e.to_string())?;
-        let tar_exe = system32_tar_path();
-        if !tar_exe.is_file() {
-            let _ = fs::remove_dir_all(&vault_dir);
-            return Err("Utilitas sistem tar.exe tidak ditemukan di System32.".into());
-        }
-        let ok = Command::new(&tar_exe)
-            .creation_flags(CREATE_NO_WINDOW)
-            .args(["-xf", &path.to_string_lossy(), "-C", &vault_dir.to_string_lossy()])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !ok {
-            let _ = fs::remove_dir_all(&vault_dir);
-            return Err("Gagal mengekstrak arsip .zip wallpaper.".into());
-        }
-        if let Err(e) = verify_extracted_vault(&vault_dir) {
-            let _ = fs::remove_dir_all(&vault_dir);
-            return Err(e);
-        }
+        extract_zip_safely(&path, &vault_dir)?;
         custom_title = path
             .file_stem()
             .and_then(|s| s.to_str())
@@ -2509,7 +2715,7 @@ mod tests {
         fs::create_dir_all(&dir).expect("create temp zip dir");
 
         let ok_zip = dir.join("ok.zip");
-        fs::write(&ok_zip, build_synthetic_zip(&[("index.html", 128, 256, 20, 0)])).unwrap();
+        fs::write(&ok_zip, build_synthetic_zip(&[("index.html", 128, 128, 20, 0)])).unwrap();
         assert!(validate_zip_archive(&ok_zip).is_ok());
 
         let trav_zip = dir.join("trav.zip");
@@ -2547,11 +2753,137 @@ mod tests {
         assert!(exp.is_absolute());
         assert_eq!(exp.file_name().and_then(|n| n.to_str()), Some("explorer.exe"));
 
-        let tar = system32_tar_path();
-        assert!(tar.is_absolute());
-        assert_eq!(tar.file_name().and_then(|n| n.to_str()), Some("tar.exe"));
-
         assert_eq!(FFMPEG_PROTOCOL_WHITELIST, ["-protocol_whitelist", "file,crypto,data"]);
+    }
+
+    fn build_real_zip(entries: &[(&str, u16, &[u8], u32)]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut cd = Vec::new();
+        for &(name, method, payload, claimed_uncomp) in entries {
+            let local_off = out.len() as u32;
+            let nb = name.as_bytes();
+            let comp_len = payload.len() as u32;
+            out.extend_from_slice(&[0x50, 0x4B, 0x03, 0x04]);
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&method.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&comp_len.to_le_bytes());
+            out.extend_from_slice(&claimed_uncomp.to_le_bytes());
+            out.extend_from_slice(&(nb.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(nb);
+            out.extend_from_slice(payload);
+
+            cd.extend_from_slice(&[0x50, 0x4B, 0x01, 0x02]);
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&method.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&comp_len.to_le_bytes());
+            cd.extend_from_slice(&claimed_uncomp.to_le_bytes());
+            cd.extend_from_slice(&(nb.len() as u16).to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&local_off.to_le_bytes());
+            cd.extend_from_slice(nb);
+        }
+        let cd_off = out.len() as u32;
+        let cd_size = cd.len() as u32;
+        out.extend_from_slice(&cd);
+
+        out.extend_from_slice(&[0x50, 0x4B, 0x05, 0x06]);
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_off.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn zip_extractor_blocks_polyglot_spoofed_bomb_and_extracts_valid_store_and_deflate() {
+        use flate2::write::DeflateEncoder;
+        use flate2::Compression;
+
+        let dir = std::env::temp_dir().join(format!(
+            "auvela-test-zip-extract-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).expect("create temp test dir");
+
+        // 1. Polyglot: gzip/tar prefix at offset 0 followed by a valid mini ZIP tail
+        let mut polyglot = b"\x1F\x8B\x08\x00fake-tar-gz-prefix-0123456789".to_vec();
+        let mini_tail = build_real_zip(&[("index.html", 0, b"<h1>hi</h1>", 11)]);
+        // Adjust cd_offset in EOCD and local_off in CD by prefix length so tail looks valid by itself
+        let prefix_len = polyglot.len() as u32;
+        let mut shifted_tail = mini_tail.clone();
+        let eocd_pos = shifted_tail.len() - 22;
+        let orig_cd_off = u32::from_le_bytes([
+            shifted_tail[eocd_pos + 16],
+            shifted_tail[eocd_pos + 17],
+            shifted_tail[eocd_pos + 18],
+            shifted_tail[eocd_pos + 19],
+        ]);
+        shifted_tail[eocd_pos + 16..eocd_pos + 20]
+            .copy_from_slice(&(orig_cd_off + prefix_len).to_le_bytes());
+        let cd_pos = orig_cd_off as usize;
+        shifted_tail[cd_pos + 42..cd_pos + 46].copy_from_slice(&prefix_len.to_le_bytes());
+        polyglot.extend_from_slice(&shifted_tail);
+
+        let poly_path = dir.join("polyglot.zip");
+        let poly_out = dir.join("out_poly");
+        fs::write(&poly_path, &polyglot).expect("write polyglot");
+        assert!(extract_zip_safely(&poly_path, &poly_out).is_err());
+        assert!(!poly_out.exists());
+
+        // 2. Spoofed uncomp_size DEFLATE bomb: 256 KiB of zeros claiming only 16 bytes uncompressed
+        let mut enc = DeflateEncoder::new(Vec::new(), Compression::best());
+        enc.write_all(&vec![0u8; 256 * 1024]).expect("compress zeros");
+        let bomb_deflate = enc.finish().expect("finish deflate");
+        let bomb_path = dir.join("spoofed-bomb.zip");
+        let bomb_out = dir.join("out_bomb");
+        fs::write(&bomb_path, build_real_zip(&[("index.html", 8, &bomb_deflate, 16)]))
+            .expect("write bomb");
+        assert!(extract_zip_safely(&bomb_path, &bomb_out).is_err());
+        assert!(!bomb_out.exists());
+
+        // 3. Valid Store + Deflate ZIP extracts cleanly
+        let html_src = b"<!doctype html><h1>Auvela Native ZIP OK</h1>";
+        let css_src = b"body { background: #0e0f12; }";
+        let mut html_enc = DeflateEncoder::new(Vec::new(), Compression::default());
+        html_enc.write_all(html_src).expect("compress html");
+        let html_deflated = html_enc.finish().expect("finish html");
+
+        let valid_path = dir.join("valid.zip");
+        let valid_out = dir.join("out_valid");
+        fs::write(
+            &valid_path,
+            build_real_zip(&[
+                ("sub/index.html", 8, &html_deflated, html_src.len() as u32),
+                ("style.css", 0, css_src, css_src.len() as u32),
+            ]),
+        )
+        .expect("write valid zip");
+        extract_zip_safely(&valid_path, &valid_out).expect("extract valid zip");
+        assert_eq!(
+            fs::read(valid_out.join("sub").join("index.html")).expect("read html"),
+            html_src
+        );
+        assert_eq!(fs::read(valid_out.join("style.css")).expect("read css"), css_src);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

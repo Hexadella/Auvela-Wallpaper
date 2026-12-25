@@ -248,6 +248,7 @@ version = "1.1.0"
 dependencies = [
  "bytemuck",
  "dirs 5.0.1",
+ "flate2",
  "image",
  "libloading 0.8.9",
  "pollster",
