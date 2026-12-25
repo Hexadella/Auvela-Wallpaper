@@ -1,6 +1,6 @@
 [package]
 name = "auvela-wallpaper"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Auvela Wallpaper - Lightweight live wallpaper engine for Windows 10/11 written in Rust"
 

@@ -1,7 +1,7 @@
-﻿; Auvela Wallpaper v1.1.0 Windows Installer Script (Inno Setup 6, 4 Languages, English Default)
+﻿; Auvela Wallpaper v1.2.0 Windows Installer Script (Inno Setup 6, 4 Languages, English Default)
 
 #define MyAppName "Auvela Wallpaper"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Auvela Wallpaper"
 #define MyAppExeName "auvela-wallpaper.exe"
 

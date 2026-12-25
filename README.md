@@ -39,28 +39,32 @@ Measured on Windows 11 Build 26300 (AMD Radeon 760M iGPU + NVIDIA RTX 4050 dGPU,
 
 Closing the gallery window (`X`) tears down WebView2 completely (0 MB browser RAM) while keeping wallpapers active in the system tray.
 
-## Features (v1.1.0)
+## Features (v1.2.0)
 
-- **Windows 11 24H2+ Raised Desktop & Win10 WorkerW support:** Embeds behind desktop icons with zero click blocking, zero Explorer freezes, boot-ready startup wait, and automatic recovery if Explorer restarts.
-- **Isolated Split-Worker Architecture (`--worker` + Win32 Job Object):** Keeps the tray supervisor tiny, reclaims 100% of worker memory when switching or stopping wallpapers, isolates crashes, and uses zero-flicker overlap hotswap.
+- **Windows 11 24H2+ Raised Desktop & Win10 WorkerW support:** Embeds behind desktop icons with zero click blocking, zero Explorer freezes, boot-ready startup auto-recovery (`startup.log`), and automatic recovery on Explorer restart, Sleep/Hibernate resume (`WM_POWERBROADCAST`), or monitor hotplug (`WM_DISPLAYCHANGE`).
+- **Isolated Split-Worker Architecture (`--worker` + Win32 Job Object):** Keeps the tray supervisor tiny (~6.5 MB idle), reclaims 100% of worker memory when switching or stopping wallpapers, isolates crashes, and uses zero-flicker overlap hotswap.
 - **Multi-format playback:**
-  - **Video & animated media** (`libmpv` D3D11VA zero-copy): `.mp4`, `.webm`, `.mkv`, `.mov`, `.avi`, `.gif`, animated `.webp`, and more.
-  - **WGSL GPU Shaders & Static Images** (`wgpu` DX12 LowPower): 3 bundled GPU shaders and 6 bundled artworks with capped 2-4 MiB DX12 suballocator blocks and up to 16K texture support.
-  - **Interactive HTML / WebGL Wallpapers** (WebView2): `.html`, unpacked folders, `project.json`, `.zip`, `.pkg`, and `https://` URLs with desktop mouse/drag and keyboard forwarding.
+  - **Video & animated media** (`libmpv` D3D11VA zero-copy): `.mp4`, `.webm`, `.mkv`, `.mov`, `.avi`, `.gif`, animated `.webp`, muted audio pipeline gating (`aid=no` when volume is 0), real-time GPU Brightness/Dim, Contrast & Saturation sliders, and optional FFmpeg Trim & 0.5s Seamless Loop Crossfade.
+  - **WGSL GPU Shaders** (`wgpu` DX12 LowPower): 4 bundled GPU shaders including **Ember Pulse (Audio)** powered by lightweight Windows WASAPI endpoint metering (`IAudioMeterInformation`), plus real-time Hue, Brightness, and Effect/Audio Intensity sliders.
+  - **Ultra-Light Static Images** (Native Win32 GDI): renders static wallpapers without spawning a DX12 GPU swapchain (~10 MB RAM, 0% GPU).
+  - **Interactive HTML / WebGL Wallpapers** (WebView2): `.html`, unpacked folders, `project.json`, pure-Rust `.zip` extractor, `.pkg`, `.auvela` packs, and `https://` URLs with desktop mouse/drag forwarding and opt-in keyboard privacy control.
+- **Multi-Monitor & Smart Auto-Pause:** Per-Monitor, Clone, and Span modes with optional **Per-Monitor Auto-Pause** (pauses only the covered screen during fullscreen/maximized apps), plus Per-App Rules (`Stop & free RAM`, `Pause`, `Keep`) and Smart Audio Mute (WASAPI).
+- **Desktop Enhancements (0% Overhead When Off):**
+  - **Live Proof of Lightness Badge:** Shows active Engine RAM, `dGPU 0% (iGPU)`, and Game Mode status while the Gallery window is open.
+  - **Universal Cinematic Clock & Date Overlay:** Native Win32 GDI layered window behind desktop icons over any Video, Shader, or Image wallpaper (updates 1x/minute, 0 MB when disabled).
+  - **Auto-Sync Windows 11 Accent Color:** Optional one-shot dominant color sync with Windows DWM/Explorer taskbar on wallpaper switch.
+- **Discover Online Wallpapers & Community Packs:** Browse animated HD video loops (Wikimedia Commons) and static HD/4K wallpapers (Wallhaven), export/import 1-file shareable `.auvela` packs (with thumbnail & presets), and run portable `.zip` Backup & Restore.
 - **4 Languages Built-in (UI, Tray, and Installer):** English (default), Bahasa Indonesia, Mandarin / Simplified Chinese (`简体中文`), and Turkish (`Türkçe`).
-- **Playlist & Day/Night Schedule:** Auto-rotate wallpapers every 5 / 15 / 30 / 60 minutes (sequential or shuffle), or switch daytime/nighttime wallpapers automatically using the Windows clock.
-- **Per-App Rules & Smart Audio Mute (WASAPI):** Configure specific `.exe` apps (games, Blender, OBS) to Stop & free RAM completely, Pause, or Keep playing; automatically mute wallpaper video audio whenever another app plays sound.
-- **Direct Drag & Drop, `.pkg` Unpacker, 4K->1080p Transcode, & Online Gallery:** Drop files directly onto the window, unpack Wallpaper Engine `.pkg` archives, optionally downscale 4K videos to 1080p via FFmpeg on import, and browse/download static HD/4K wallpapers directly from Wallhaven.
-- **Global Hotkeys:** Customizable system-wide shortcuts (`Ctrl+Alt+P` pause/resume, `Ctrl+Alt+N` next wallpaper).
-- **Managed Local Storage & Clean Delete:** Imported files are copied into `library/` so deleting original files in `Downloads` never breaks wallpapers, with Explorer reveal and verified permanent delete.
+- **Zero Telemetry & Manual Update Check:** No background network traffic; optional manual "Check for updates" button against GitHub Releases.
+- **Hardened Local Security:** Dual-port loopback IPC isolation, main-frame-only WebView2 session token injection (never exposed on HTTP `GET /`), pure-Rust streaming ZIP & `.pkg` extraction (no `tar.exe`), strict HTTPS allowlists, and SHA-256 verification for `libmpv-2.dll`.
 - **SSD-Friendly:** Disables continuous `libmpv` and WebView2 disk shader caches and writes `config.json` atomically only on user changes.
 
 ## Download & Install
 
 Download from the **Releases** page:
 
-- **`Auvela-Wallpaper-v1.1.0-Setup.exe`** (Recommended): Multilingual Windows installer (English default, Indonesian, Chinese Simplified, Turkish) with automatic runtime prerequisite check/install (Visual C++ 2015-2022 Redistributable x64, WebView2 Runtime, optional FFmpeg), Start Menu & Desktop shortcuts, in-place upgrade from Rust-WPP v1.0.0, and a clean uninstaller.
-- **`Auvela-Wallpaper-v1.1.0-win64-portable.zip`**: Self-contained portable package with bilingual `README.txt` (English + Bahasa Indonesia) and `Check-System-Requirements.bat`.
+- **`Auvela-Wallpaper-v1.2.0-Setup.exe`** (Recommended): Multilingual Windows installer (English default, Indonesian, Chinese Simplified, Turkish) with automatic runtime prerequisite check/install (Visual C++ 2015-2022 Redistributable x64, WebView2 Runtime, optional FFmpeg), Start Menu & Desktop shortcuts, in-place upgrade from v1.0.0/v1.1.0, and a clean uninstaller.
+- **`Auvela-Wallpaper-v1.2.0-win64-portable.zip`**: Self-contained portable package with bilingual `README.txt` (English + Bahasa Indonesia) and `Check-System-Requirements.bat`.
 
 ## Build from Source
 
@@ -86,7 +90,7 @@ Copy-Item .\libs\libmpv-2.dll .\target\release\libmpv-2.dll
 .\target\release\auvela-wallpaper.exe
 ```
 
-To build both `Auvela-Wallpaper-v1.1.0-Setup.exe` and `Auvela-Wallpaper-v1.1.0-win64-portable.zip` into `dist/`:
+To build both `Auvela-Wallpaper-v1.2.0-Setup.exe` and `Auvela-Wallpaper-v1.2.0-win64-portable.zip` into `dist/`:
 
 ```powershell
 .\scripts\build-dist.ps1
