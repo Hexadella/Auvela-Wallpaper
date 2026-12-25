@@ -236,6 +236,8 @@ pub struct AppConfig {
     pub assignments: HashMap<String, String>,
     pub settings: Settings,
     pub items: Vec<WallpaperItem>,
+    #[serde(default)]
+    pub seeded_builtins: Vec<String>,
 }
 
 fn copy_dir_non_destructive(src: &Path, dst: &Path, remaining_files: &mut usize) {
@@ -421,6 +423,7 @@ pub fn dir_size_bytes(path: &Path) -> u64 {
 }
 
 const BUILTIN_IDS: &[&str] = &[
+    "ember-pulse",
     "copper-dunes",
     "alpine-mist",
     "glass-waves",
@@ -428,6 +431,8 @@ const BUILTIN_IDS: &[&str] = &[
     "basalt-coast",
     "orbital-eclipse",
 ];
+
+const NEW_V120_BUILTINS: &[&str] = &["ember-pulse"];
 
 pub fn project_root_dir() -> PathBuf {
     // Support running from target/release, target/debug, or directly from the repo root.
@@ -451,6 +456,27 @@ pub fn default_config(root: &Path) -> AppConfig {
     let assets = root.join("design").join("assets");
 
     let items = vec![
+        WallpaperItem {
+            id: "ember-pulse".into(),
+            title: "Ember Pulse (Audio)".into(),
+            desc: "Audio-reactive WGSL GPU shader: acoustic ember rings and horizon waves driven in real time by Windows system audio.".into(),
+            kind: WallpaperKind::Shader,
+            source_path: shaders.join("ember-pulse.wgsl").to_string_lossy().into(),
+            thumb: "/assets/ember-pulse.jpg".into(),
+            res: "Native GPU".into(),
+            res_rank: 4,
+            fps: 60,
+            ratio: "16:9".into(),
+            added_order: 7,
+            fav: true,
+            fit: FitMode::Cover,
+            speed: 1.0,
+            volume: 0,
+            ambient_a: "rgba(232, 118, 58, 0.30)".into(),
+            ambient_b: "rgba(52, 42, 48, 0.28)".into(),
+            managed_dir: None,
+            builtin: true,
+        },
         WallpaperItem {
             id: "copper-dunes".into(),
             title: "Copper Dunes".into(),
@@ -584,7 +610,26 @@ pub fn default_config(root: &Path) -> AppConfig {
         assignments: HashMap::new(),
         settings: Settings::default(),
         items,
+        seeded_builtins: NEW_V120_BUILTINS.iter().map(|s| (*s).to_string()).collect(),
     }
+}
+
+fn sync_new_builtins(cfg: &mut AppConfig, defaults: &AppConfig) -> bool {
+    let mut changed = false;
+    for &id in NEW_V120_BUILTINS {
+        let already_seeded = cfg.seeded_builtins.iter().any(|s| s == id);
+        let already_present = cfg.items.iter().any(|it| it.id == id);
+        if !already_seeded {
+            cfg.seeded_builtins.push(id.to_string());
+            changed = true;
+            if !already_present {
+                if let Some(default_item) = defaults.items.iter().find(|it| it.id == id) {
+                    cfg.items.insert(0, default_item.clone());
+                }
+            }
+        }
+    }
+    changed
 }
 
 pub fn load_config(root: &Path) -> AppConfig {
@@ -593,13 +638,13 @@ pub fn load_config(root: &Path) -> AppConfig {
         if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&raw) {
             if !cfg.items.is_empty() {
                 let defaults = default_config(root);
+                let mut repaired = sync_new_builtins(&mut cfg, &defaults);
                 let default_paths: HashMap<String, String> = defaults
                     .items
                     .into_iter()
                     .map(|it| (it.id, it.source_path))
                     .collect();
                 let legacy_web_root = app_data_dir().join("web");
-                let mut repaired = false;
                 for item in &mut cfg.items {
                     if BUILTIN_IDS.contains(&item.id.as_str()) {
                         item.builtin = true;
@@ -744,8 +789,8 @@ pub fn sync_startup_registry_if_enabled(cfg: &AppConfig) {
 #[cfg(test)]
 mod tests {
     use super::{
-        default_config, migrate_legacy_appdata_dir, rewrite_path_prefix_ci, AppConfig, FitMode,
-        Settings, WallpaperItem, WallpaperKind,
+        default_config, migrate_legacy_appdata_dir, rewrite_path_prefix_ci, sync_new_builtins,
+        AppConfig, FitMode, Settings, WallpaperItem, WallpaperKind,
     };
     use std::fs;
     use std::path::Path;
@@ -878,5 +923,22 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn sync_new_builtins_seeds_once_and_respects_user_deletion() {
+        let defaults = default_config(Path::new("."));
+        let mut legacy_cfg = defaults.clone();
+        legacy_cfg.items.retain(|it| it.id != "ember-pulse");
+        legacy_cfg.seeded_builtins.clear();
+
+        assert!(sync_new_builtins(&mut legacy_cfg, &defaults));
+        assert!(legacy_cfg.items.iter().any(|it| it.id == "ember-pulse"));
+        assert!(legacy_cfg.seeded_builtins.iter().any(|s| s == "ember-pulse"));
+
+        // If the user removes the builtin later, subsequent launches must not resurrect it.
+        legacy_cfg.items.retain(|it| it.id != "ember-pulse");
+        assert!(!sync_new_builtins(&mut legacy_cfg, &defaults));
+        assert!(!legacy_cfg.items.iter().any(|it| it.id == "ember-pulse"));
     }
 }

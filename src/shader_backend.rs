@@ -21,6 +21,14 @@ struct ShaderUniforms {
     resolution: [f32; 2],
     time: f32,
     speed: f32,
+    /// `[level, bass_env, beat_pulse, stereo_pan]` from WASAPI endpoint meter (all zeros for non-reactive shaders).
+    audio: [f32; 4],
+}
+
+/// Detects whether a WGSL shader declares or reads the `audio` uniform field so non-reactive
+/// shaders pay zero COM/WASAPI overhead.
+pub fn shader_uses_audio(source: &str) -> bool {
+    source.contains("u.audio") || (source.contains("struct Uniforms") && source.contains("audio:"))
 }
 
 #[derive(Clone)]
@@ -148,6 +156,13 @@ pub fn run_shader_loop(
     let source = fs::read_to_string(&wgsl_path)
         .map_err(|e| format!("Failed reading shader {}: {}", wgsl_path, e))?;
 
+    let wants_audio = shader_uses_audio(&source);
+    let mut audio_meter = if wants_audio {
+        Some(crate::audio::SystemAudioMeter::new())
+    } else {
+        None
+    };
+
     pump_thread_messages();
     let (surface, device, queue, config) = init_wgpu_device(host.hwnd, width, height, igpu_first)?;
     host.ensure_behind_icons();
@@ -161,6 +176,7 @@ pub fn run_shader_loop(
         resolution: [config.width as f32, config.height as f32],
         time: 0.0,
         speed: 1.0,
+        audio: [0.0; 4],
     };
     let uniform_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("uniforms"),
@@ -257,10 +273,17 @@ pub fn run_shader_loop(
             elapsed += dt * ctrl.speed;
         }
 
+        let audio = if ctrl.paused {
+            [0.0; 4]
+        } else {
+            audio_meter.as_mut().map(|m| m.sample(dt)).unwrap_or([0.0; 4])
+        };
+
         let u = ShaderUniforms {
             resolution: [config.width as f32, config.height as f32],
             time: elapsed,
             speed: ctrl.speed,
+            audio,
         };
         queue.write_buffer(&uniform_buf, 0, bytemuck::bytes_of(&u));
 
@@ -329,4 +352,21 @@ pub fn run_shader_loop(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shader_audio_detection_is_selective_and_uniform_is_32_bytes() {
+        assert_eq!(std::mem::size_of::<ShaderUniforms>(), 32);
+        assert!(!shader_uses_audio(
+            "struct Uniforms { resolution: vec2<f32>, time: f32, speed: f32 };"
+        ));
+        assert!(shader_uses_audio(
+            "struct Uniforms { resolution: vec2<f32>, time: f32, speed: f32, audio: vec4<f32> };"
+        ));
+        assert!(shader_uses_audio("let pulse = u.audio.x;"));
+    }
 }
