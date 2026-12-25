@@ -205,6 +205,8 @@ pub struct Settings {
     #[serde(default)]
     pub web_keyboard_input: bool,
     #[serde(default)]
+    pub sync_windows_accent: bool,
+    #[serde(default)]
     pub app_rules: Vec<AppRule>,
     #[serde(default)]
     pub playlist: PlaylistConfig,
@@ -232,6 +234,7 @@ impl Default for Settings {
             smart_audio_mute: true,
             downscale_4k_on_import: false,
             web_keyboard_input: false,
+            sync_windows_accent: false,
             app_rules: Vec::new(),
             playlist: PlaylistConfig::default(),
             schedule: DayNightConfig::default(),

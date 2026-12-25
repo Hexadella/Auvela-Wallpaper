@@ -165,6 +165,7 @@ pub struct WallpaperEngine {
     pub gpu_raw_name: Option<String>,
     pub mpv_available: bool,
     pub last_error: Arc<Mutex<Option<String>>>,
+    last_accent_item_id: Option<String>,
 }
 
 impl WallpaperEngine {
@@ -186,6 +187,7 @@ impl WallpaperEngine {
             gpu_raw_name,
             mpv_available: mpv_backend::is_available(),
             last_error: Arc::new(Mutex::new(None)),
+            last_accent_item_id: None,
         }
     }
 
@@ -459,6 +461,28 @@ impl WallpaperEngine {
         for (_, mut leftover) in displaced {
             leftover.shutdown();
         }
+
+        // Optional Windows 11 accent color auto-sync (runs once per wallpaper switch, 0% steady-state overhead).
+        if cfg.settings.sync_windows_accent {
+            let primary_item = self
+                .monitors
+                .first()
+                .and_then(|m| cfg.assignments.get(&m.id))
+                .and_then(|id| cfg.items.iter().find(|i| &i.id == id))
+                .cloned();
+            if let Some(item) = primary_item {
+                if self.last_accent_item_id.as_deref() != Some(item.id.as_str()) {
+                    self.last_accent_item_id = Some(item.id.clone());
+                    let root = crate::config::project_root_dir();
+                    std::thread::spawn(move || {
+                        let _ = crate::accent::sync_accent_for_item(&item, &root);
+                    });
+                }
+            }
+        } else {
+            self.last_accent_item_id = None;
+        }
+
         trim_process_memory();
     }
 

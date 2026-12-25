@@ -859,6 +859,7 @@
         run_startup: 'Run at Windows startup', run_startup_desc: 'Starts minimized in tray and waits for Explorer shell before restoring wallpaper.',
         close_tray: 'Close to system tray', close_tray_desc: 'Tears down WebView2 completely on close (0 MB browser RAM) while keeping wallpaper active.',
         reduce_motion: 'Reduce UI animations', reduce_motion_desc: 'Disables interface transitions.',
+        sync_accent: 'Auto-sync Windows accent color', sync_accent_desc: 'Matches Windows taskbar and window accent to the active wallpaper dominant color on switch (+0% CPU).',
         upd_title: 'Application updates', upd_desc: 'Manual GitHub release check only. Zero background connections or telemetry.',
         upd_btn: 'Check for updates', upd_checking: 'Checking...', upd_latest: 'You are on the latest version.',
         upd_avail: 'New version available:', upd_open: 'Open GitHub Release', upd_err: 'Could not check updates:',
@@ -941,6 +942,7 @@
         run_startup: 'Jalankan saat Windows mulai', run_startup_desc: 'Berjalan di tray saat boot dan menunggu Explorer siap sebelum memulihkan wallpaper.',
         close_tray: 'Tutup ke system tray', close_tray_desc: 'Menghancurkan WebView2 saat jendela ditutup (0 MB RAM browser) sambil menjaga wallpaper tetap hidup.',
         reduce_motion: 'Kurangi animasi antarmuka', reduce_motion_desc: 'Menonaktifkan transisi antarmuka.',
+        sync_accent: 'Sinkronisasi warna aksen Windows', sync_accent_desc: 'Menyesuaikan warna taskbar dan aksen Windows 11 otomatis dengan warna dominan wallpaper aktif (+0% CPU).',
         upd_title: 'Pembaruan aplikasi', upd_desc: 'Cek rilis GitHub secara manual. Nol koneksi latar belakang dan nol telemetri.',
         upd_btn: 'Cek pembaruan', upd_checking: 'Memeriksa...', upd_latest: 'Anda sudah memakai versi terbaru.',
         upd_avail: 'Versi baru tersedia:', upd_open: 'Buka Halaman Rilis', upd_err: 'Gagal memeriksa pembaruan:',
@@ -1023,6 +1025,7 @@
         run_startup: '随 Windows 自动启动', run_startup_desc: '开机最小化至托盘，等待桌面外壳就绪后自动恢复壁纸。',
         close_tray: '关闭窗口至系统托盘', close_tray_desc: '关闭窗口时彻底释放 WebView2（0 MB 浏览器内存），同时保持壁纸运行。',
         reduce_motion: '减少界面动画', reduce_motion_desc: '关闭界面过渡动画。',
+        sync_accent: '自动同步 Windows 主题色', sync_accent_desc: '切换壁纸时自动将任务栏与系统强调色同步为壁纸主色调（+0% CPU）。',
         upd_title: '检查更新', upd_desc: '仅手动检查 GitHub 发布页。零后台联网、零遥测。',
         upd_btn: '检查更新', upd_checking: '正在检查...', upd_latest: '当前已是最新版本。',
         upd_avail: '发现新版本：', upd_open: '打开发布页面', upd_err: '检查更新失败：',
@@ -1105,6 +1108,7 @@
         run_startup: 'Windows başlangıcında çalıştır', run_startup_desc: 'Tepside başlar ve duvar kağıdını geri yüklemeden önce Explorer kabuğunu bekler.',
         close_tray: 'Sistem tepsisine kapat', close_tray_desc: 'Pencere kapandığında WebView2 belleğini sıfırlar (0 MB) ve duvar kağıdını açık tutar.',
         reduce_motion: 'Arayüz animasyonlarını azalt', reduce_motion_desc: 'Arayüz geçişlerini kapatır.',
+        sync_accent: 'Windows vurgu rengini otomatik eşitle', sync_accent_desc: 'Duvar kağıdı değiştiğinde Windows görev çubuğu vurgu rengini baskın renge uyarlar (+%0 CPU).',
         upd_title: 'Uygulama güncellemeleri', upd_desc: 'Yalnızca manuel GitHub sürüm kontrolü. Sıfır arka plan bağlantısı ve telemetri.',
         upd_btn: 'Güncellemeleri kontrol et', upd_checking: 'Kontrol ediliyor...', upd_latest: 'En güncel sürümü kullanıyorsunuz.',
         upd_avail: 'Yeni sürüm mevcut:', upd_open: 'GitHub Sürümünü Aç', upd_err: 'Güncelleme kontrolü başarısız:',
@@ -1969,6 +1973,7 @@
             ${row('run_startup', t('run_startup'), t('run_startup_desc'))}
             ${row('close_to_tray', t('close_tray'), t('close_tray_desc'))}
             ${row('reduce_motion', t('reduce_motion'), t('reduce_motion_desc'))}
+            ${row('sync_windows_accent', t('sync_accent'), t('sync_accent_desc'))}
             <div class="setting-row">
               <div>
                 <span class="setting-title">${t('upd_title')} (v${escHtml(ui.backend.app_version || '1.1.0')})</span>
