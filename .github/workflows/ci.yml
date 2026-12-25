@@ -1,0 +1,49 @@
+name: Windows CI
+
+on:
+  push:
+    branches: ["main", "v1.2.0"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-lint:
+    name: Test, Clippy & Security Audit (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Run Clippy safety lints
+        run: cargo clippy --locked --bins -- -D clippy::undocumented_unsafe_blocks -D clippy::unwrap_used
+
+      - name: Check UI JavaScript syntax
+        shell: pwsh
+        run: |
+          $html = Get-Content -Raw "ui/index.html"
+          if ($html -match '(?s)<script>(.*)</script>') {
+            $tmp = Join-Path $env:RUNNER_TEMP "ui_check.js"
+            [System.IO.File]::WriteAllText($tmp, $Matches[1], (New-Object System.Text.UTF8Encoding($false)))
+            node --check $tmp
+          } else {
+            throw "Could not locate <script> block in ui/index.html"
+          }
+
+      - name: Run cargo-audit
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
