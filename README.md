@@ -39,7 +39,7 @@ Measured on Windows 11 Build 26300 (AMD Radeon 760M iGPU + NVIDIA RTX 4050 dGPU,
 
 Closing the gallery window (`X`) tears down WebView2 completely (0 MB browser RAM) while keeping wallpapers active in the system tray.
 
-## Features (v1.2.0)
+## Features (v1.2.1)
 
 - **Windows 11 24H2+ Raised Desktop & Win10 WorkerW support:** Embeds behind desktop icons with zero click blocking, zero Explorer freezes, boot-ready startup auto-recovery (`startup.log`), and automatic recovery on Explorer restart, Sleep/Hibernate resume (`WM_POWERBROADCAST`), or monitor hotplug (`WM_DISPLAYCHANGE`).
 - **Isolated Split-Worker Architecture (`--worker` + Win32 Job Object):** Keeps the tray supervisor tiny (~6.5 MB idle), reclaims 100% of worker memory when switching or stopping wallpapers, isolates crashes, and uses zero-flicker overlap hotswap.
@@ -51,7 +51,7 @@ Closing the gallery window (`X`) tears down WebView2 completely (0 MB browser RA
 - **Multi-Monitor & Smart Auto-Pause:** Per-Monitor, Clone, and Span modes with optional **Per-Monitor Auto-Pause** (pauses only the covered screen during fullscreen/maximized apps), plus Per-App Rules (`Stop & free RAM`, `Pause`, `Keep`) and Smart Audio Mute (WASAPI).
 - **Desktop Enhancements (0% Overhead When Off):**
   - **Live Proof of Lightness Badge:** Shows active Engine RAM, `dGPU 0% (iGPU)`, and Game Mode status while the Gallery window is open.
-  - **Universal Cinematic Clock & Date Overlay:** Native Win32 GDI layered window behind desktop icons over any Video, Shader, or Image wallpaper (updates 1x/minute, 0 MB when disabled).
+  - **Universal Cinematic Clock & Date Overlay (4 Styles):** Optional native Win32 GDI layered clock (**Editorial Floating**, **Frosted Capsule**, **Chrono Ring**, and **Architectural Split HUD**) over any Video, Shader, or Image wallpaper (updates 1x/minute, 0 MB when disabled).
   - **Auto-Sync Windows 11 Accent Color:** Optional one-shot dominant color sync with Windows DWM/Explorer taskbar on wallpaper switch.
 - **Discover Online Wallpapers & Community Packs:** Browse animated HD video loops (Wikimedia Commons) and static HD/4K wallpapers (Wallhaven), export/import 1-file shareable `.auvela` packs (with thumbnail & presets), and run portable `.zip` Backup & Restore.
 - **4 Languages Built-in (UI, Tray, and Installer):** English (default), Bahasa Indonesia, Mandarin / Simplified Chinese (`简体中文`), and Turkish (`Türkçe`).
@@ -63,8 +63,8 @@ Closing the gallery window (`X`) tears down WebView2 completely (0 MB browser RA
 
 Download from the **Releases** page:
 
-- **`Auvela-Wallpaper-v1.2.0-Setup.exe`** (Recommended): Multilingual Windows installer (English default, Indonesian, Chinese Simplified, Turkish) with automatic runtime prerequisite check/install (Visual C++ 2015-2022 Redistributable x64, WebView2 Runtime, optional FFmpeg), Start Menu & Desktop shortcuts, in-place upgrade from v1.0.0/v1.1.0, and a clean uninstaller.
-- **`Auvela-Wallpaper-v1.2.0-win64-portable.zip`**: Self-contained portable package with bilingual `README.txt` (English + Bahasa Indonesia) and `Check-System-Requirements.bat`.
+- **`Auvela-Wallpaper-v1.2.1-Setup.exe`** (Recommended): Multilingual Windows installer (English default, Indonesian, Chinese Simplified, Turkish) with automatic runtime prerequisite check/install (Visual C++ 2015-2022 Redistributable x64, WebView2 Runtime, optional FFmpeg), Start Menu & Desktop shortcuts, in-place upgrade from v1.0.0/v1.1.0/v1.2.0, and a clean uninstaller.
+- **`Auvela-Wallpaper-v1.2.1-win64-portable.zip`**: Self-contained portable package with bilingual `README.txt` (English + Bahasa Indonesia) and `Check-System-Requirements.bat`.
 
 ## Build from Source
 
@@ -90,7 +90,7 @@ Copy-Item .\libs\libmpv-2.dll .\target\release\libmpv-2.dll
 .\target\release\auvela-wallpaper.exe
 ```
 
-To build both `Auvela-Wallpaper-v1.2.0-Setup.exe` and `Auvela-Wallpaper-v1.2.0-win64-portable.zip` into `dist/`:
+To build both `Auvela-Wallpaper-v1.2.1-Setup.exe` and `Auvela-Wallpaper-v1.2.1-win64-portable.zip` into `dist/`:
 
 ```powershell
 .\scripts\build-dist.ps1

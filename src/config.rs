@@ -182,6 +182,10 @@ fn default_clock_pos() -> String {
     "top-right".to_string()
 }
 
+fn default_clock_style() -> String {
+    "editorial".to_string()
+}
+
 fn default_clock_opacity() -> u8 {
     90
 }
@@ -190,6 +194,8 @@ fn default_clock_opacity() -> u8 {
 pub struct ClockOverlayConfig {
     #[serde(default)]
     pub enabled: bool,
+    #[serde(default = "default_clock_style")]
+    pub style: String,
     #[serde(default = "default_clock_pos")]
     pub position: String,
     #[serde(default = "default_true")]
@@ -204,6 +210,7 @@ impl Default for ClockOverlayConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            style: default_clock_style(),
             position: default_clock_pos(),
             use_24h: true,
             show_date: true,
