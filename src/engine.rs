@@ -491,8 +491,8 @@ impl WallpaperEngine {
             self.last_accent_item_id = None;
         }
 
-        // Optional lightweight Win32 GDI clock & date overlay (0 MB when disabled or stopped).
-        if cfg.settings.clock_overlay.enabled && !self.app_stopped && !self.workers.is_empty() {
+        // Optional lightweight Win32 GDI clock & date overlay (0 MB when disabled or app-stopped).
+        if cfg.settings.clock_overlay.enabled && !self.app_stopped {
             if let Some(m) = self.monitors.first() {
                 let rect = (m.x, m.y, m.width, m.height);
                 if let Some(ref ctrl) = self.clock_overlay {
